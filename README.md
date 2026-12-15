@@ -1,0 +1,69 @@
+# ✦ Magic Planner
+
+Tell it what you want to make happen: a dinner at a hard-to-book restaurant, concert tickets, a park permit, a trip. Magic Planner researches exactly what it takes and gives you back a plan:
+
+- **The rule that matters.** For example, "tables release 30 days ahead at 10:00 AM ET on Resy, and they're gone in a minute."
+- **Exact dates.** It works out when booking opens for *your* date, in the venue's timezone, and shows it in yours.
+- **Step-by-step actions.** Each step has a direct link (the venue's booking page, not a homepage).
+- **Calendar reminders.** "Add to Google Calendar" on every timed step, `.ics` downloads for Apple Calendar and Outlook, and one button to add them all.
+- **Pro tips, backups, sources.** Waitlists, walk-in tricks, fallback options and the pages it relied on, with a confidence level.
+
+## How it works
+
+```
+Browser ──POST /api/plan──▶ Next.js route ──stream──▶ Claude (Opus 5.5)
+   ▲                             │                   ├─ web_search  (server tool)
+   └──── NDJSON progress ◀───────┘                   ├─ web_fetch   (server tool)
+         + finished plan                             └─ submit_plan (structured plan, validated with zod)
+```
+
+1. The route sends your request, today's date and your timezone to Claude with the web search and web fetch tools (`src/lib/planner.ts`, prompt in `src/lib/prompt.ts`).
+2. Claude searches and reads official pages. Each search and page read is streamed to the browser as it happens, so you can watch the research.
+3. Claude delivers the plan through a `submit_plan` tool whose schema lives in `src/lib/plan-schema.ts`. The server validates it and asks Claude to fix it if needed.
+4. Times arrive as "local time + IANA timezone" (how venues publish them). All conversion to exact instants, Google Calendar links and `.ics` files happens in code (`src/lib/calendar.ts`), not in the model.
+
+Recent plans are kept in the browser's localStorage.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env.local   # then set ANTHROPIC_API_KEY
+npm run dev
+```
+
+Open http://localhost:3000.
+
+**No key yet?** Set `MAGIC_PLANNER_DEMO=1` in `.env.local` to click through the whole experience with a scripted sample plan for a fictional restaurant.
+
+| Variable | Default | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | | Your key from the Claude Console. Locally, `ant auth login` works instead. |
+| `MAGIC_PLANNER_DEMO` | off | `1` = scripted demo, no API calls. |
+| `MAGIC_PLANNER_MODEL` | `claude-opus-5-5` | |
+| `MAGIC_PLANNER_EFFORT` | `high` | `low`, `medium`, `high`, `xhigh` or `max`. Lower is faster and cheaper, with less thorough research. |
+
+Web search must be enabled for your organization in the Claude Console.
+
+## Tests
+
+```bash
+npm test          # calendar math (DST, half-hour zones, .ics folding) + planner integration tests
+npm run typecheck
+npm run lint
+```
+
+The planner tests run the real planner against a local mock of the Anthropic streaming API (`src/test/mock-anthropic.ts`). They cover the research narration, resuming a paused server-tool turn (with its container), rejecting and retrying an invalid plan, the nudge when the model forgets to submit, refusals, and API errors.
+
+## Deploying
+
+It's a standard Next.js app, so Vercel works out of the box. Set `ANTHROPIC_API_KEY` in the project's environment variables. A plan usually takes 1–3 minutes of research, and the route sets `maxDuration = 300`, so use a plan whose function timeout allows that.
+
+Before sharing a public URL, note that every plan costs API credits (model tokens plus web searches) and there is no login or rate limit yet. Put it behind auth or add a limit first.
+
+## Ideas for next steps
+
+- Accounts and saved plans across devices; shareable plan links.
+- Push or SMS reminders, in addition to calendar events.
+- Watch for cancellations and notify, for venues with public availability.
+- Follow-up chat to refine a plan ("make it a Saturday", "party of 6").
