@@ -55,6 +55,16 @@ npm run lint
 
 The planner tests run the real planner against a local mock of the Anthropic streaming API (`src/test/mock-anthropic.ts`). They cover the research narration, resuming a paused server-tool turn (with its container), rejecting and retrying an invalid plan, the nudge when the model forgets to submit, refusals, and API errors.
 
+## Try it without an API key: the Claude artifact
+
+`artifact/index.html` is a single-page version of Magic Planner that runs as a Claude artifact. It calls Claude through the artifact's `sample` capability, with web search on, so each plan runs on the viewer's own claude.ai account. It needs no API key, no server and no hosting. It reuses the same prompt, plan shape and calendar code (Google Calendar links and .ics files through the `downloads` capability).
+
+The artifact does less than the server version:
+
+- It can search the web but can't open specific pages, so it has less to go on for exact release times.
+- The progress view shows only two phases, searching and then writing, rather than each search and page read.
+- Plans count toward the viewer's Claude usage, and Claude asks for permission on the first run.
+
 ## Deploying
 
 It's a standard Next.js app, so Vercel works out of the box. Set `ANTHROPIC_API_KEY` in the project's environment variables. A plan usually takes 1–3 minutes of research, and the route sets `maxDuration = 300`, so use a plan whose function timeout allows that.
