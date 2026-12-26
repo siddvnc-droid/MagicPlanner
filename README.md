@@ -48,18 +48,28 @@ Web search must be enabled for your organization in the Claude Console.
 ## Tests
 
 ```bash
-npm test          # calendar math (DST, half-hour zones, .ics folding) + planner integration tests
+npm test          # calendar math (DST, half-hour zones, .ics folding), planner integration, artifact dates and links
 npm run typecheck
 npm run lint
 ```
 
 The planner tests run the real planner against a local mock of the Anthropic streaming API (`src/test/mock-anthropic.ts`). They cover the research narration, resuming a paused server-tool turn (with its container), rejecting and retrying an invalid plan, the nudge when the model forgets to submit, refusals, and API errors.
 
+`artifact/index.test.ts` runs the date, calendar and plan-checking code straight out of the artifact's HTML.
+
 ## Try it without an API key: the Claude artifact
 
-`artifact/index.html` is a single-page version of Magic Planner that runs as a Claude artifact. It calls Claude through the artifact's `sample` capability, with web search on, so each plan runs on the viewer's own claude.ai account. It needs no API key, no server and no hosting. It reuses the same prompt, plan shape and calendar code (Google Calendar links and .ics files through the `downloads` capability).
+`artifact/index.html` is a single-page version of Magic Planner that runs as a Claude artifact. It calls Claude through the artifact's `sample` capability, with web search on, so each plan runs on the viewer's own claude.ai account. It needs no API key, no server and no hosting.
 
-The artifact does less than the server version:
+Current work happens here, so the artifact is ahead of the app on dates and reminders:
+
+- Each plan names the source of its key time, and says so when sources disagree.
+- The page counts back to the release date itself. If Claude's date is off, the reminder goes on the earlier day and the plan says why.
+- A reminder where the minute matters starts 10 minutes early, because a Google Calendar link can't carry an alert.
+- The event itself is added as "not booked yet".
+- Reminders go to Google Calendar only. Saving .ics files didn't work from the artifact.
+
+It does less than the app in other ways:
 
 - It can search the web but can't open specific pages, so it has less to go on for exact release times.
 - The progress view shows only two phases, searching and then writing, rather than each search and page read.
