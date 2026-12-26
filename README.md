@@ -55,14 +55,16 @@ npm run lint
 
 The planner tests run the real planner against a local mock of the Anthropic streaming API (`src/test/mock-anthropic.ts`). They cover the research narration, resuming a paused server-tool turn (with its container), rejecting and retrying an invalid plan, the nudge when the model forgets to submit, refusals, and API errors.
 
-`artifact/index.test.ts` runs the date, calendar and plan-checking code straight out of the artifact's HTML.
+`artifact/index.test.ts` runs the date, calendar, plan-checking and plan-changing code straight out of the artifact's HTML.
 
 ## Try it without an API key: the Claude artifact
 
 `artifact/index.html` is a single-page version of Magic Planner that runs as a Claude artifact. It calls Claude through the artifact's `sample` capability, with web search on, so each plan runs on the viewer's own claude.ai account. It needs no API key, no server and no hosting.
 
-Current work happens here, so the artifact is ahead of the app on dates and reminders:
+Current work happens here, so the artifact is ahead of the app:
 
+- "Change plan" reworks the open plan for a new date, number of people or anything else typed, building on the research already done. The old version stays until the new one is ready, and Undo brings it back.
+- After a change, the plan lists any old events the person added to Google Calendar, because the page can't update those itself.
 - Each plan names the source of its key time, and says so when sources disagree.
 - The page counts back to the release date itself. If Claude's date is off, the reminder goes on the earlier day and the plan says why.
 - A reminder where the minute matters starts 10 minutes early, because a Google Calendar link can't carry an alert.

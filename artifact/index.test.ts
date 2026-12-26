@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { googleCalendarUrl, resolveEvent, cleanPlan, checkReleaseDay, buildPrompt, planToText, whenText };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -56,7 +56,7 @@ const newPlan = (...args: Parameters<typeof rawPlan>) =>
 
 function link(event: unknown, options: unknown) {
   const cleaned = page.cleanPlan(rawPlan({ main_event: event }), "x").main_event;
-  return new URL(page.googleCalendarUrl(page.resolveEvent(cleaned), options)).searchParams;
+  return new URL(page.calendarEvent(page.resolveEvent(cleaned), options).href).searchParams;
 }
 
 describe("Google Calendar links", () => {
@@ -156,6 +156,102 @@ describe("reading Claude's answer", () => {
     expect(text).toContain("Source: Lumen & Vine on Tock https://example.com/tock");
     expect(text).toContain("Sources disagree. The restaurant's site says 7 days.");
     expect(text).toContain("The dates didn't add up");
+  });
+});
+
+describe("changing a plan", () => {
+  const noChange = { date: "", people: 0, note: "" };
+  const forFour = (changes: Record<string, unknown> = {}) => newPlan({ party_size: 4, ...changes });
+  const onDay = (day: string, changes: Record<string, unknown> = {}) =>
+    forFour({ main_event: { ...dinner, start_local: `${day}T19:30` }, days_ahead: null, ...changes });
+  const note = (plan: unknown, change: object) => page.checkChange(plan, { ...noChange, ...change }, forFour()).date_note;
+
+  it("tells Claude what changed, what changed before, and gives it the open plan", () => {
+    const plan = { ...forFour(), date_note: "PAGE NOTE" };
+    const change = { date: "2027-03-27", people: 6, note: "start an hour later" };
+    const edit = { plan, madeAt: NOW.getTime(), earlier: ["Fri, Mar 19, 2027"], change };
+    const prompt = page.buildPrompt("Dinner on March 20 for 4", NY, NOW, true, edit);
+    expect(prompt).toContain("What I want to make happen: Dinner on March 20 for 4\nSince then I changed it to: Fri, Mar 19, 2027\n");
+    expect(prompt).toContain("You made the plan below for this on December 26, 2026.");
+    expect(prompt).toContain("- Sat, Mar 27, 2027\n- 6 people\n- “start an hour later”\n");
+    expect(prompt).toContain('"rule":"Opens 30 days ahead at 10:00 AM"');
+    expect(prompt).not.toContain("PAGE NOTE");
+    expect(prompt).toMatch(/\n\nRight now it is Saturday, December 26, 2026 at 12:00\sPM in my timezone/);
+  });
+
+  it("adds nothing about changes to a new plan's request", () => {
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("What I want to make happen: REQUEST\n\nRight now it is");
+  });
+
+  it("says nothing when the change was made and the rest stayed put", () => {
+    expect(note(onDay("2027-03-27"), { date: "2027-03-27" })).toBe("");
+    expect(note(forFour({ party_size: 6 }), { people: 6 })).toBe("");
+  });
+
+  it("says so when the plan isn't for the date or number asked for", () => {
+    expect(note(onDay("2027-03-28"), { date: "2027-03-27" })).toBe("You asked for Sat, Mar 27, 2027, but this plan is for Sun, Mar 28, 2027.");
+    expect(note(forFour({ main_event: null }), { date: "2027-03-27" })).toBe("You asked for Sat, Mar 27, 2027, but this plan has no set date.");
+    expect(note(forFour(), { people: 6 })).toBe("You asked for 6 people, but this plan is for 4.");
+  });
+
+  it("notices a date that moved when only the number of people was changed, unless a note could have moved it", () => {
+    const moved = () => onDay("2027-03-27", { party_size: 6 });
+    expect(note(moved(), { people: 6 })).toBe("You asked for Sat, Mar 20, 2027, but this plan is for Sat, Mar 27, 2027.");
+    expect(note(moved(), { people: 6, note: "a week later" })).toBe("");
+  });
+
+  it("keeps the number of people for next time if Claude leaves it out", () => {
+    const plan = page.checkChange(forFour({ party_size: null }), { ...noChange, people: 6 }, forFour());
+    expect([plan.party_size, plan.date_note]).toEqual([6, ""]);
+  });
+
+  it("keeps the date check's note too", () => {
+    const plan = newPlan({ party_size: 4 }, { start_local: "2027-02-20T10:00" });
+    expect(page.checkChange(plan, { ...noChange, people: 6 }, forFour()).date_note).toMatch(/^The dates didn't add up: .* You asked for 6 people/);
+  });
+});
+
+describe("events already added to Google Calendar", () => {
+  type Added = { title: string; start: number; href: string };
+  const later = () => newPlan({ main_event: { ...dinner, start_local: "2027-03-27T19:30" }, days_ahead: null }, { start_local: "2027-02-25T10:00" });
+  const entry = (plan: unknown, added?: Added[], stale: Added[] = []) => ({ plan, meta: { timezone: LA, added, stale } });
+  const titles = (events: Added[]) => events.map((e) => e.title);
+  const reminder = "7:00 AM: Book Lumen & Vine on Tock";
+  const bigDay = "Dinner at Lumen & Vine (not booked yet)";
+
+  it("lists only the ones the person added that the new plan no longer offers", () => {
+    const [added] = page.calendarEvents(newPlan(), LA);
+    expect(added.title).toBe(reminder);
+    expect(page.sortAdded(entry(newPlan(), [added]), later(), LA, NOW.getTime())).toEqual({ added: [], stale: [added] });
+    expect(page.sortAdded(entry(newPlan(), []), later(), LA, NOW.getTime())).toEqual({ added: [], stale: [] });
+  });
+
+  it("keeps the ones that still match, and takes one back off the list when the plan returns to it", () => {
+    const [book, day] = page.calendarEvents(newPlan(), LA);
+    const sameDay = newPlan({}, { description: "Party of 6." });
+    const changed = page.sortAdded(entry(newPlan(), [book, day]), sameDay, LA, NOW.getTime());
+    expect([titles(changed.added), titles(changed.stale)]).toEqual([[bigDay], [reminder]]);
+    const back = page.sortAdded(entry(sameDay, changed.added, changed.stale), newPlan(), LA, NOW.getTime());
+    expect([titles(back.added).sort(), back.stale]).toEqual([[reminder, bigDay].sort(), []]);
+  });
+
+  it("leaves out events whose time has passed", () => {
+    const events = page.calendarEvents(newPlan(), LA);
+    const sorted = page.sortAdded(entry(newPlan(), events), later(), LA, new Date("2027-03-01T00:00:00Z").getTime());
+    expect(titles(sorted.stale)).toEqual([bigDay]);
+  });
+
+  it("treats every event as possibly added when a saved plan has no record of it", () => {
+    const saved = page.cleanEntry({ id: "1", plan: rawPlan(), meta: { prompt: "dinner", timezone: LA, generatedAt: 5, searched: true } }, NY);
+    expect(saved.meta).toEqual({ prompt: "dinner", timezone: LA, generatedAt: 5, searched: true, changes: [], added: undefined, stale: [] });
+    expect(titles(page.sortAdded(saved, later(), LA, NOW.getTime()).stale)).toEqual([reminder, bigDay]);
+  });
+
+  it("survives being saved and opened again", () => {
+    const [added] = page.calendarEvents(newPlan(), LA);
+    const saved = { id: "7", plan: newPlan({ party_size: 4 }), meta: { prompt: "dinner", timezone: LA, generatedAt: 5, searched: true, changes: ["6 people"], added: [added], stale: [added] } };
+    expect(page.cleanEntry(JSON.parse(JSON.stringify(saved)), NY)).toEqual(saved);
+    expect(page.cleanEntry({ meta: {} }, NY)).toBeNull();
   });
 });
 
