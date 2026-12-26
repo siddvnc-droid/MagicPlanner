@@ -204,7 +204,8 @@ describe("plans with nothing to book", () => {
   const sunset = { ...dinner, title: "Sunset at the pier", start_local: "2027-01-02T16:00", timezone: LA };
   const outing = (changes: Record<string, unknown> = {}) => newPlan({
     title: "Sunset at the pier", bottom_line: "No booking needed. Get there by 4:00 PM.", needs_booking: false, best_time: "An hour before sunset",
-    recommendations: [{ pick: "Stand at the west end", why: "It faces the sunset.", url: "https://example.com/pier" }, { pick: "" }],
+    recommendations: [{ pick: "West end", why: "It faces the sunset.", location: "West end, 1 Example Pier", url: "https://example.com/pier" }, { pick: "" }],
+    map_search: "piers near Los Angeles", optional_booking: { what: "Reserve a parking space", why: "Worth it on weekends. $5.", url: "https://example.com/park", label: "Open parking" },
     pro_tips: ["Bring a layer."], key_facts: [{ label: "Cost", value: "Free" }],
     steps: [], key_step: null, timing_source: null, days_ahead: null, demand: null, main_event: sunset, ...changes,
   });
@@ -212,9 +213,21 @@ describe("plans with nothing to book", () => {
 
   it("have recommendations in place of steps and a rating", () => {
     const plan = outing({ steps: rawPlan().steps, demand: { lasts: "minutes" } });
-    expect(plan.recommendations).toEqual([{ pick: "Stand at the west end", why: "It faces the sunset.", url: "https://example.com/pier" }]);
+    expect(plan.recommendations).toEqual([{ pick: "West end", why: "It faces the sunset.", location: "West end, 1 Example Pier", url: "https://example.com/pier" }]);
     expect(plan.steps).toEqual([]);
     expect(page.rating(plan)).toBeNull();
+  });
+
+  it("offer booking only as an option, and only when there is one", () => {
+    expect(outing().optional_booking).toEqual({ what: "Reserve a parking space", why: "Worth it on weekends. $5.", url: "https://example.com/park", label: "Open parking" });
+    expect(outing({ optional_booking: null }).optional_booking).toBeNull();
+    expect(outing({ optional_booking: { what: "", url: "https://example.com/park" } }).optional_booking).toBeNull();
+    expect(outing({ optional_booking: { what: "Reserve", url: "javascript:alert(1)" } }).optional_booking.url).toBeNull();
+  });
+
+  it("aren't turned into bookings when Claude forgets to say which kind they are", () => {
+    expect(outing({ needs_booking: undefined })).toMatchObject({ needs_booking: false, steps: [] });
+    expect(outing({ needs_booking: undefined, recommendations: undefined, steps: rawPlan().steps }).needs_booking).toBe(true); // plans saved before this was asked
   });
 
   it("lead with the best time to go", () => {
@@ -229,7 +242,9 @@ describe("plans with nothing to book", () => {
 
   it("copy as recommendations and tips", () => {
     const text = page.planToText(outing());
-    expect(text).toContain("Recommendations:\n• Stand at the west end: It faces the sunset. https://example.com/pier\n");
+    expect(page.planToText(outing({ map_search: null }))).toContain("\nRecommendations:\n• West end");
+    expect(text).toContain("\nWhere to go:\n• West end: It faces the sunset. (West end, 1 Example Pier) https://example.com/pier\n");
+    expect(text).toContain("Option to book: Reserve a parking space. Worth it on weekends. $5. https://example.com/park");
     expect(text).toContain("Tips:\n• Bring a layer.");
     expect(text).not.toContain("Steps:");
   });
@@ -242,7 +257,7 @@ describe("plans with nothing to book", () => {
 
   it("are told apart from plans that need booking, which keep their steps", () => {
     const plan = outing({ needs_booking: true, steps: rawPlan().steps });
-    expect([plan.steps.length, plan.recommendations]).toEqual([2, []]);
+    expect([plan.steps.length, plan.recommendations, plan.optional_booking, plan.map_search]).toEqual([2, [], null, ""]);
   });
 
   it("come back the same after being saved", () => {
@@ -418,6 +433,12 @@ describe("events already added to Google Calendar", () => {
 });
 
 describe("the prompt", () => {
+  it("looks for the easiest way before any booking", () => {
+    const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
+    expect(prompt).toContain("set needs_booking to false, even where booking is possible");
+    expect(prompt.indexOf("If they can just turn up, find out")).toBeLessThan(prompt.indexOf("If it needs booking"));
+  });
+
   it("never uses one of the page's own example requests as its sample", () => {
     const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
     const examples = [...html.matchAll(/class="example">([^<]+)</g)].map((m) => m[1]);

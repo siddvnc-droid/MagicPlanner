@@ -69,7 +69,7 @@ Current work happens here, so the artifact is ahead of the app:
 - After a change, the plan lists any old events the person added to Google Calendar, because the page can't update those itself.
 - Each plan names the source of its key time, and says so when sources disagree.
 - Demand is rated from evidence, not reputation. Claude reports how long a booking lasts once it opens, or a lottery's odds, and where it read that. The page turns that into the rating (`rating()`), and shows "Not clear" when there are no recent reports.
-- When nothing needs booking, the plan leads with the best time to go, then gives recommendations and tips instead of steps.
+- It looks for the easiest way first, and plans a booking only when turning up probably wouldn't work, or when you ask for one. Otherwise the plan leads with the best time to go and the places nearby, with directions, then recommendations and tips. If a spot can be reserved, that's an "Option to book" with the cost and when it's worth it.
 - The page counts back to the release date itself. If Claude's date is off, the reminder goes on the earlier day and the plan says why.
 - A reminder where the minute matters starts 10 minutes early, because a Google Calendar link can't carry an alert.
 - The event itself is added as "not booked yet".
