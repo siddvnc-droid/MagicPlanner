@@ -136,7 +136,7 @@ svg{flex:none;display:block;fill:currentColor}
 summary{cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 .row{scroll-margin-top:16px}
-.row-title{text-wrap:pretty;font-size:17px;font-weight:550;line-height:1.35;letter-spacing:-.008em;overflow-wrap:anywhere}
+.row-title{text-wrap:balance;font-size:17px;font-weight:550;line-height:1.35;letter-spacing:-.008em;overflow-wrap:anywhere}
 .row-note{display:block;margin-top:2px;color:var(--ink-2);font-size:15px;font-weight:400;letter-spacing:0}
 .split .row-note{grid-area:2/1}
 .row-when{color:var(--ink-2);font-size:15px;line-height:1.35;padding-top:2px;overflow-wrap:anywhere}
@@ -527,17 +527,17 @@ Plan = {
     "url": string | null           // the page that says so
   } | null,
   "key_facts": [{ "label": string, "value": string }], // 3-6 (2-3 if needs_booking is false): platform, booking window, release time, deposit, cancellation, dress code... values are a few words, not sentences
-  "best_time": string | null,      // only if needs_booking is false: when it is at its best, in at most 5 words: "An hour before sunset", "Weekday mornings"; null if they named the time themselves
+  "best_time": string | null,      // only if needs_booking is false: when it is at its best, in at most 5 words and without a clock time: "An hour before sunset", "Weekday mornings", "As soon as it opens"; null if they named the time themselves
   "recommendations": [{            // only if needs_booking is false, 2-5, best first, leaving out any you wouldn't choose yourself; otherwise an empty list
     "pick": string,                // the recommendation itself, at most 8 words: "Go in by the east gate"; for a place, just its name: "Elm Park Pool"
-    "why": string,                 // one sentence of at most 25 words: why it's the right choice and what they need to know to do it
+    "why": string,                 // one sentence of at most 18 words: why it's the right choice and what they need to know to do it
     "location": string | null,     // for a place, its name and address, for directions: "Elm Park Pool, 5 Example Road, Springfield"; its name and town if you found no address; otherwise null
     "url": string | null           // its own page, if that helps
   }],
   "map_search": string | null,     // if they asked for an activity but named no place, what to type into a map to see every option nearby: "swimming pools near Springfield, IL", or "swimming pools near me" if they gave no town; otherwise null
   "optional_booking": {            // only if needs_booking is false and a spot can be reserved; otherwise null
     "what": string,                // at most 8 words: "Reserve a lane at Elm Park Pool"
-    "why": string,                 // when it's worth it and what it costs, at most 25 words: "Worth it after 5:00 PM on weekdays, when it fills up. $4 an hour."
+    "why": string,                 // when it's worth it and what it costs, at most 20 words: "Worth it after 5:00 PM on weekdays, when it fills up. $4 an hour."
     "url": string | null,          // the page to book on
     "label": string | null         // button text: "Open lane reservations"
   } | null,
@@ -551,7 +551,7 @@ Plan = {
     "reminder": Event | null       // required when timing is "scheduled"
   }],
   "main_event": Event | null,      // the activity itself, when a date is known or recommended
-  "pro_tips": [string],            // up to 3, or 5 if needs_booking is false, one sentence each
+  "pro_tips": [string],            // up to 3, or 5 if needs_booking is false, the most useful first, each one sentence of at most 18 words
   "backup_options": [{ "name": string, "detail": string, "url": string | null }], // up to 3, one sentence each
   "assumptions": [string],         // up to 4 things assumed or not verified, one sentence each
   "confidence": "high" | "medium" | "low",
@@ -1486,11 +1486,13 @@ const mapsUrl = (kind, params) => `https://www.google.com/maps/${kind}/?${new UR
 function visitButtons(plan, main, tz) {
   const ahead = main && main.start.getTime() >= Date.now(), top = firstPlace(plan)?.location;
   const destination = plan.map_search ? top : main?.event.location || top;
-  const way = destination ? ["Get directions", mapsUrl("dir", { destination })] : plan.map_search && ["See places nearby", mapsUrl("search", { query: plan.map_search })];
+  const noPlace = !destination && plan.map_search; // finding one comes before putting the day in the calendar
+  const way = noPlace ? ["See places nearby", mapsUrl("search", { query: plan.map_search })] : destination && ["Get directions", mapsUrl("dir", { destination })];
   const buttons = [
-    ahead && calendarButton(main, bigDayOptions(plan, tz), "btn-light"),
-    way && h("a", { class: `btn ${ahead ? "btn-glass" : "btn-light"}`, href: way[1], ...outside }, way[0], icon("out", 15)),
+    ahead && calendarButton(main, bigDayOptions(plan, tz), noPlace ? "btn-glass" : "btn-light"),
+    way && h("a", { class: `btn ${ahead && !noPlace ? "btn-glass" : "btn-light"}`, href: way[1], ...outside }, way[0], icon("out", 15)),
   ].filter(Boolean);
+  if (noPlace) buttons.reverse();
   return buttons.length ? h("div", { class: "actions" }, buttons) : null;
 }
 
@@ -1545,7 +1547,7 @@ function renderPlan(entry) {
   $("plan-face").replaceChildren(...[
     heading && h("h2", { class: "label" }, heading),
     ...(keyStep || main || !booking ? keyTime(plan, tz) : []),
-    !keyStep && !booking && plan.best_time && main && h("p", { class: "fine" }, plan.best_time),
+    !keyStep && !booking && plan.best_time && main && !/\d:\d\d|\d ?[ap]m/i.test(plan.best_time) && h("p", { class: "fine" }, plan.best_time), // the time itself is already in large type above
     !isOver && top && !heading.includes(top.pick) && h("p", { class: "when" }, h("span", {}, "Top pick: "), top.pick),
     !isOver && (keyStep ? stepButtons(keyStep, tz, ["btn-light", "btn-glass"]) : visitButtons(plan, main, tz)),
     keyStep?.reminder?.exact_time && resolveEvent(keyStep.reminder).start.getTime() >= now && h("p", { class: "fine" }, `The calendar event starts ${LEAD_MINUTES} minutes early so you're ready.`),
@@ -1579,7 +1581,7 @@ function renderPlan(entry) {
       x.location && h("a", { href: mapsUrl("dir", { destination: x.location }), "aria-label": `Directions to ${x.pick}`, ...outside }, "Directions"),
       x.url && h("a", { href: x.url, ...outside }, hostname(x.url))))));
   const option = plan.optional_booking;
-  const isOpen = !booking && !steps.length, openTips = isOpen ? plan.pro_tips : [], tips = isOpen ? [] : plan.pro_tips;
+  const openTips = booking || steps.length ? [] : plan.pro_tips.slice(0, 3), tips = plan.pro_tips.slice(openTips.length);
 
   const extras = [tips.length && count(tips.length, "tip"), plan.backup_options.length && count(plan.backup_options.length, "backup")].filter(Boolean);
   const proof = plan.demand?.evidence || plan.difficulty_reason, moreFacts = booking ? plan.key_facts : plan.key_facts.slice(3);
@@ -1609,7 +1611,7 @@ function renderPlan(entry) {
     steps.length && section("Your steps", h("ol", { class: "rows steps" }, steps)),
     section("Good to know", h("div", { class: "rows" }, [
       howItWorks.length && row("facts", { title: booking ? "How booking works" : "More details", note: moreFacts.slice(0, 3).map((f) => f.label).join(", "), split: true }, ...howItWorks),
-      extras.length && row("extras", { title: tips.length ? "Tips and backups" : "If plans change", note: extras.join(", "), split: true },
+      extras.length && row("extras", { title: tips.length ? `${openTips.length ? "More tips" : "Tips"}${plan.backup_options.length ? " and backups" : ""}` : "If plans change", note: extras.join(", "), split: true },
         tips.length && h("ul", { class: "dots" }, tips.map((t) => h("li", {}, t))),
         tips.length && plan.backup_options.length && h("h3", {}, "If it doesn't work out"),
         plan.backup_options.length && h("ul", { class: "dots" }, plan.backup_options.map((b) => h("li", {}, h("strong", {}, link(b.url, b.name)), b.detail ? ` ${b.detail}` : null)))),
@@ -1656,7 +1658,7 @@ function openSheet() {
   const today = isoDay(wallTime(Date.now(), plan.main_event?.timezone ?? meta.timezone));
   let day = wasDay;
   const people = h("input", { id: "people", type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 3, value: wasPeople || null, placeholder: "–" });
-  const extra = h("input", { class: "input", id: "extra", type: "text", autocomplete: "off", maxlength: 300, placeholder: "Start an hour later" });
+  const extra = h("input", { class: "input", id: "extra", type: "text", autocomplete: "off", maxlength: 300, placeholder: plan.map_search && !firstPlace(plan) ? "Add your town" : "Start an hour later" });
   const update = h("button", { type: "submit", class: "btn btn-solid" }, "Update plan");
   const change = () => ({
     date: day === wasDay ? "" : day,
