@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, rating };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -156,6 +156,98 @@ describe("reading Claude's answer", () => {
     expect(text).toContain("Source: Lumen & Vine on Tock https://example.com/tock");
     expect(text).toContain("Sources disagree. The restaurant's site says 7 days.");
     expect(text).toContain("The dates didn't add up");
+  });
+});
+
+describe("how hard something is to get", () => {
+  const rate = (demand: unknown, changes: Record<string, unknown> = {}) => page.rating(newPlan({ demand, ...changes }));
+
+  /* What was found out about real activities in December 2026, and the rating each should get. The Wave's odds are from 2017. */
+  it.each([
+    ["Carbone for 4 on Valentine's Day, snapped up on release", { lasts: "minutes" }, "Very competitive"],
+    ["a sunrise slot at Haleakala, often gone within 15 minutes", { lasts: "minutes" }, "Very competitive"],
+    ["the Anne Frank House on a summer morning, gone in minutes", { lasts: "minutes" }, "Very competitive"],
+    ["Half Dome's preseason lottery, 22% win", { lasts: "lottery", odds: 22 }, "Very competitive"],
+    ["The Wave's lottery, about 4.5% win", { lasts: "lottery", odds: 4.5 }, "Very competitive"],
+    ["the Statue of Liberty crown for a date that's gone", { lasts: "sold_out" }, "Very competitive"],
+    ["Angels Landing's lottery, 30 to 43% win by unofficial counts", { lasts: "lottery", odds: 43 }, "Competitive"],
+    ["the Anne Frank House on an off-season evening, gone in a few days", { lasts: "days" }, "Competitive"],
+    ["Alcatraz on a summer weekend, on sale 90 days ahead and gone a month ahead", { lasts: "weeks" }, "Moderate"],
+    ["Gramercy Tavern on a weekend, open 28 days ahead and full 2 weeks ahead", { lasts: "weeks" }, "Moderate"],
+    ["a northern lights tour in February", { lasts: "weeks" }, "Moderate"],
+    ["Cote on a weeknight, famous but often free the same week", { lasts: "rarely_sells_out" }, "Easy to get"],
+  ])("rates %s", (_, demand, label) => {
+    expect(rate(demand).label).toBe(label);
+  });
+
+  it("says what the rating rests on", () => {
+    expect(rate({ lasts: "minutes" })).toEqual({ level: 4, label: "Very competitive", fact: "Usually gone right away" });
+    expect(rate({ lasts: "lottery", odds: 22.4 }).fact).toBe("Lottery, about 22% win");
+    expect(rate({ lasts: "lottery", odds: 0.4 }).fact).toBe("Lottery, under 1% win");
+  });
+
+  it("doesn't guess without evidence", () => {
+    expect(rate({ lasts: "unknown" })).toEqual({ level: 0, label: "Not clear", fact: "No recent reports of how fast it goes" });
+    expect(rate({ lasts: "it's famous" }).level).toBe(0);
+    expect(rate({ lasts: "lottery", odds: null })).toEqual({ level: 0, label: "Lottery", fact: "The odds aren't published" });
+    expect(rate({ lasts: "lottery", odds: 400 }).level).toBe(0);
+    expect(rate(null)).toBeNull();
+  });
+
+  it("goes by the evidence, not by a label, except in plans saved before evidence was asked for", () => {
+    expect(rate({ lasts: "weeks" }, { difficulty: "very_competitive" }).label).toBe("Moderate");
+    expect(rate(undefined, { difficulty: "competitive" })).toMatchObject({ level: 3, label: "Competitive" });
+  });
+});
+
+describe("plans with nothing to book", () => {
+  const sunset = { ...dinner, title: "Sunset at the pier", start_local: "2027-01-02T16:00", timezone: LA };
+  const outing = (changes: Record<string, unknown> = {}) => newPlan({
+    title: "Sunset at the pier", bottom_line: "No booking needed. Get there by 4:00 PM.", needs_booking: false, best_time: "An hour before sunset",
+    recommendations: [{ pick: "Stand at the west end", why: "It faces the sunset.", url: "https://example.com/pier" }, { pick: "" }],
+    pro_tips: ["Bring a layer."], key_facts: [{ label: "Cost", value: "Free" }],
+    steps: [], key_step: null, timing_source: null, days_ahead: null, demand: null, main_event: sunset, ...changes,
+  });
+  const lead = (changes: Record<string, unknown> = {}) => page.keyMoment(outing(changes), NOW.getTime());
+
+  it("have recommendations in place of steps and a rating", () => {
+    const plan = outing({ steps: rawPlan().steps, demand: { lasts: "minutes" } });
+    expect(plan.recommendations).toEqual([{ pick: "Stand at the west end", why: "It faces the sunset.", url: "https://example.com/pier" }]);
+    expect(plan.steps).toEqual([]);
+    expect(page.rating(plan)).toBeNull();
+  });
+
+  it("lead with the best time to go", () => {
+    expect(lead()).toEqual({ kind: "time", at: new Date("2027-01-03T00:00:00Z"), zone: LA, there: true });
+    expect(lead({ main_event: null })).toMatchObject({ kind: "word", word: "An hour before sunset" });
+    expect(lead({ main_event: null, best_time: null })).toMatchObject({ kind: "word", word: "Any time" });
+  });
+
+  it("go in the calendar under their own name", () => {
+    expect(page.calendarEvents(outing(), LA).map((e: { title: string }) => e.title)).toEqual(["Sunset at the pier"]);
+  });
+
+  it("copy as recommendations and tips", () => {
+    const text = page.planToText(outing());
+    expect(text).toContain("Recommendations:\n• Stand at the west end: It faces the sunset. https://example.com/pier\n");
+    expect(text).toContain("Tips:\n• Bring a layer.");
+    expect(text).not.toContain("Steps:");
+  });
+
+  it("keep their steps if they were saved before recommendations were asked for", () => {
+    const plan = outing({ recommendations: undefined, steps: rawPlan().steps });
+    expect(plan.steps).toHaveLength(2);
+    expect(page.rating(plan)).toBeNull();
+  });
+
+  it("are told apart from plans that need booking, which keep their steps", () => {
+    const plan = outing({ needs_booking: true, steps: rawPlan().steps });
+    expect([plan.steps.length, plan.recommendations]).toEqual([2, []]);
+  });
+
+  it("come back the same after being saved", () => {
+    const saved = JSON.parse(JSON.stringify(outing()));
+    expect(page.cleanPlan(saved, "x")).toEqual(saved);
   });
 });
 
@@ -330,7 +422,7 @@ describe("the prompt", () => {
     const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
     const examples = [...html.matchAll(/class="example">([^<]+)</g)].map((m) => m[1]);
     expect(examples.length).toBeGreaterThan(0);
-    for (const name of ["Carbone", "Half Dome", "Nakazawa", "Troms", "Valentine"]) {
+    for (const name of ["Carbone", "Half Dome", "Sunrise", "Troms", "Valentine"]) {
       expect(examples.join(" ")).toContain(name);
       expect(prompt).not.toContain(name);
     }

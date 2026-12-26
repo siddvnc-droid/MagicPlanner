@@ -55,7 +55,7 @@ npm run lint
 
 The planner tests run the real planner against a local mock of the Anthropic streaming API (`src/test/mock-anthropic.ts`). They cover the research narration, resuming a paused server-tool turn (with its container), rejecting and retrying an invalid plan, the nudge when the model forgets to submit, refusals, and API errors.
 
-`artifact/index.test.ts` runs the date, calendar, plan-checking and plan-changing code straight out of the artifact's HTML.
+`artifact/index.test.ts` runs the date, calendar, plan-checking, demand-rating and plan-changing code straight out of the artifact's HTML.
 
 ## Try it without an API key: the Claude artifact
 
@@ -68,6 +68,8 @@ Current work happens here, so the artifact is ahead of the app:
 - "Change plan" opens a calendar and a people counter, then reworks the open plan for a new date, number of people or anything else typed, building on the research already done. The old version stays until the new one is ready, and Undo brings it back.
 - After a change, the plan lists any old events the person added to Google Calendar, because the page can't update those itself.
 - Each plan names the source of its key time, and says so when sources disagree.
+- Demand is rated from evidence, not reputation. Claude reports how long a booking lasts once it opens, or a lottery's odds, and where it read that. The page turns that into the rating (`rating()`), and shows "Not clear" when there are no recent reports.
+- When nothing needs booking, the plan leads with the best time to go, then gives recommendations and tips instead of steps.
 - The page counts back to the release date itself. If Claude's date is off, the reminder goes on the earlier day and the plan says why.
 - A reminder where the minute matters starts 10 minutes early, because a Google Calendar link can't carry an alert.
 - The event itself is added as "not booked yet".
