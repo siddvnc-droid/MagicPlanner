@@ -2,7 +2,7 @@
 
 Tell it what you want to make happen: a dinner at a hard-to-book restaurant, concert tickets, a park permit, a trip. Magic Planner researches exactly what it takes and gives you back a plan:
 
-- **The rule that matters.** For example, "tables release 30 days ahead at 10:00 AM ET on Resy, and they're gone in a minute."
+- **The answer first.** One sentence, such as "Tables open Jan 15 at 10:00 AM ET and are gone within a minute", and the one move that secures it. Steps, booking rules, tips and sources open with a tap.
 - **Exact dates.** It works out when booking opens for *your* date, in the venue's timezone, and shows it in yours.
 - **Step-by-step actions.** Each step has a direct link (the venue's booking page, not a homepage).
 - **Calendar reminders.** "Add to Google Calendar" on every timed step, `.ics` downloads for Apple Calendar and Outlook, and one button to add them all.

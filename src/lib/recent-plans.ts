@@ -15,7 +15,11 @@ export interface SavedPlan {
 
 const SavedPlanSchema = z.object({
   id: z.string(),
-  plan: PlanSchema,
+  // Plans saved before these two fields existed still open.
+  plan: PlanSchema.extend({
+    bottom_line: z.string().default(""),
+    key_step: z.number().int().default(0),
+  }),
   meta: z.object({
     demo: z.boolean(),
     generatedAt: z.string(),

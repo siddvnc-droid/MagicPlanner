@@ -3,7 +3,7 @@ import type { Plan } from "./plan-schema";
 
 /** The plan as plain text, for copying into a message or a note. */
 export function planToText(plan: Plan): string {
-  const lines: string[] = [plan.title, "", plan.summary, ""];
+  const lines: string[] = [plan.title, "", plan.bottom_line || plan.summary, ""];
   for (const fact of plan.key_facts) lines.push(`• ${fact.label}: ${fact.value}`);
   lines.push("", "Steps:");
   plan.steps.forEach((step, i) => {

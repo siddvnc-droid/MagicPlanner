@@ -40,7 +40,10 @@ export function demoPlan(now = new Date()): Plan {
 
   return {
     title: `Dinner at Lumen & Vine, ${longDate(dinner)} for 4`,
-    summary: `Lumen & Vine releases tables 30 days ahead at exactly 10:00 AM Eastern, so tables for ${longDate(dinner)} go live on ${longDate(release)} at 10:00 AM ET. Prime times are usually gone within a minute, so be logged in with a card saved before the drop.`,
+    bottom_line: `Tables open ${longDate(release)} at 10:00 AM ET and prime times are gone within a minute.`,
+    key_step: 3,
+    summary:
+      "Lumen & Vine releases one day of tables each morning, 30 days ahead. Checkout needs a card for the deposit, so have one saved.",
     category: "dining",
     difficulty: "very_competitive",
     difficulty_reason: "Prime-time tables for 4 typically sell out within 60 seconds of release.",

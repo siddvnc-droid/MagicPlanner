@@ -30,10 +30,12 @@ Today's date and time and the user's timezone are in their message. Work out the
 ## The plan
 
 Return the plan by calling the submit_plan tool, once, when your research is done. That plan is everything the user sees, so put all the value there rather than in a text reply.
-- Steps run in order from now to the day itself, 3 to 7 of them, each specific enough to act on without further research. Any step with timing "scheduled" carries a reminder.
+- It is read in a few seconds. At first the user sees only the title, bottom_line, the key step and the list of step titles; everything else is behind a tap. So those parts must make sense on their own, and nothing else should repeat them.
+- If something the user must act on could not be verified, such as the release time, say so in bottom_line and lower the confidence. Never leave it only in assumptions.
+- Steps run in order from now to the day itself, 3 to 5 of them (up to 7 only if truly needed), each specific enough to act on without further research. Any step with timing "scheduled" carries a reminder.
 - Give the most direct link for each step (the venue's page on the booking platform, not the platform's home page).
 - Include main_event for the activity itself when you know or recommend its date.
-- Keep the writing short and plain. The user wants to know what to do and when.`;
+- Keep the writing short and plain: one idea per sentence, no filler, and leave out anything that would not change what the user does.`;
 
 export function buildUserMessage(prompt: string, timeZone: string, now: Date = new Date()): string {
   const localNow = new Intl.DateTimeFormat("en-US", {

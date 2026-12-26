@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { buildIcs, googleCalendarUrl, type ResolvedEvent } from "@/lib/calendar";
 import { CalendarIcon, DownloadIcon } from "./icons";
 
@@ -25,8 +26,17 @@ export function downloadIcs(events: ResolvedEvent[], name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** "Add to Google Calendar" plus an .ics download for Apple Calendar and Outlook. */
-export function CalendarActions({ resolved }: { resolved: ResolvedEvent }) {
+/**
+ * "Add to Google Calendar" plus an .ics download for Apple Calendar and
+ * Outlook. Children go between the two, so a booking link sits second.
+ */
+export function CalendarActions({
+  resolved,
+  children,
+}: {
+  resolved: ResolvedEvent;
+  children?: ReactNode;
+}) {
   return (
     <>
       <a
@@ -37,6 +47,7 @@ export function CalendarActions({ resolved }: { resolved: ResolvedEvent }) {
       >
         <CalendarIcon /> Add to Google Calendar
       </a>
+      {children}
       <button
         type="button"
         className="btn btn-ghost"

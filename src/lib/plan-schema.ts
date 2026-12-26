@@ -36,8 +36,10 @@ export const CalendarEventSchema = z.object({
 });
 
 export const StepSchema = z.object({
-  title: z.string().describe("Imperative and specific: 'Set a reminder for the Jan 15 drop'"),
-  detail: z.string().describe("1-3 sentences: exactly what to do and why."),
+  title: z
+    .string()
+    .describe("Imperative and specific, at most 8 words: 'Book the moment tables drop'"),
+  detail: z.string().describe("1-2 short sentences: exactly what to do and why."),
   timing: z
     .enum(["now", "scheduled", "day_of", "anytime"])
     .describe(
@@ -55,11 +57,20 @@ export const StepSchema = z.object({
 
 export const PlanSchema = z.object({
   title: z.string().describe("The plan in a few words: 'Dinner at Carbone, Feb 14 for 4'"),
-  summary: z
+  bottom_line: z
     .string()
     .describe(
-      "2-3 sentences: the single most important thing to know and do. Lead with the timing rule.",
+      "The one thing to know, in a single sentence of at most 20 words: when booking opens and how fast it goes. 'Tables open Jan 15 at 10:00 AM ET and are gone within a minute.'",
     ),
+  key_step: z
+    .number()
+    .int()
+    .describe(
+      "Position in `steps`, counting from 1, of the step that actually secures it, usually the booking itself. It is shown on its own at the top.",
+    ),
+  summary: z
+    .string()
+    .describe("1-2 sentences on how booking works here, adding to bottom_line without repeating it."),
   category: z.enum(["dining", "tickets", "travel", "outdoors", "activity", "appointment", "other"]),
   difficulty: z
     .enum(["easy", "moderate", "competitive", "very_competitive"])
@@ -68,19 +79,19 @@ export const PlanSchema = z.object({
   key_facts: z
     .array(z.object({ label: z.string(), value: z.string() }))
     .describe(
-      "3-6 facts at a glance: booking platform, booking window, release time, cost/deposit, cancellation policy, dress code...",
+      "3-6 facts: booking platform, booking window, release time, cost/deposit, cancellation policy, dress code... Values are a few words, not sentences.",
     ),
-  steps: z.array(StepSchema).describe("3-7 ordered steps that take the user from now to done."),
+  steps: z.array(StepSchema).describe("3-5 ordered steps that take the user from now to done; up to 7 only if truly needed."),
   main_event: CalendarEventSchema.nullable().describe(
     "The activity itself, when a date (and ideally a time) is known or recommended.",
   ),
-  pro_tips: z.array(z.string()).describe("Up to 5 insider tips that raise the odds of success."),
+  pro_tips: z.array(z.string()).describe("Up to 3 insider tips that raise the odds of success, one sentence each."),
   backup_options: z
     .array(z.object({ name: z.string(), detail: z.string(), url: z.string().nullable() }))
-    .describe("Up to 3 fallbacks if the main plan doesn't work out."),
+    .describe("Up to 3 fallbacks if the main plan doesn't work out, one sentence each."),
   assumptions: z
     .array(z.string())
-    .describe("Anything you assumed (date, party size, city) or could not verify."),
+    .describe("Up to 4 things you assumed (date, party size, city) or could not verify, one sentence each."),
   confidence: z
     .enum(["high", "medium", "low"])
     .describe("How well your sources support the timing details."),

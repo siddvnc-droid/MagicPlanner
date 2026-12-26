@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import {
   formatInZone,
   resolveEvent,
@@ -9,6 +9,7 @@ import {
   type ResolvedEvent,
 } from "@/lib/calendar";
 import type { PlanMeta } from "@/lib/events";
+import { keyStepIndex } from "@/lib/key-step";
 import type { Plan, PlanStep } from "@/lib/plan-schema";
 import { planToText } from "@/lib/plan-text";
 import { useNow } from "@/lib/use-now";
@@ -19,6 +20,7 @@ import {
   ArrowUpRightIcon,
   CalendarIcon,
   CheckIcon,
+  ChevronIcon,
   ClockIcon,
   CopyIcon,
   PinIcon,
@@ -32,14 +34,10 @@ const DIFFICULTY: Record<Plan["difficulty"], { label: string; tone: string }> = 
   very_competitive: { label: "Very competitive", tone: "red" },
 };
 
-const CATEGORY: Record<Plan["category"], string> = {
-  dining: "Dining",
-  tickets: "Tickets",
-  travel: "Travel",
-  outdoors: "Outdoors",
-  activity: "Activity",
-  appointment: "Appointment",
-  other: "Plan",
+const CONFIDENCE: Record<Plan["confidence"], string> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low",
 };
 
 const TIMING: Record<PlanStep["timing"], { label: string; tone: string }> = {
@@ -48,6 +46,10 @@ const TIMING: Record<PlanStep["timing"], { label: string; tone: string }> = {
   day_of: { label: "Day of", tone: "green" },
   anytime: { label: "Before the day", tone: "gray" },
 };
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
 
 function hostname(url: string): string {
   try {
@@ -70,31 +72,77 @@ function EventTime({ resolved, userTimeZone }: { resolved: ResolvedEvent; userTi
   );
 }
 
-function Reminder({
-  event,
+function StepLink({ step }: { step: PlanStep }) {
+  const link = safeHttpUrl(step.link_url);
+  if (!link) return null;
+  return (
+    <a className="btn btn-link" href={link} target="_blank" rel="noopener noreferrer">
+      {step.link_label || hostname(link)} <ArrowUpRightIcon />
+    </a>
+  );
+}
+
+/** When the step happens, with its link and calendar buttons on one line. */
+function StepActions({
+  step,
   userTimeZone,
   now,
 }: {
-  event: CalendarEvent;
+  step: PlanStep;
   userTimeZone: string;
   now: number;
 }) {
-  const resolved = resolveEvent(event);
-  if (!resolved) return null;
-  const past = resolved.start.getTime() < now;
+  const resolved = step.reminder ? resolveEvent(step.reminder) : null;
+  const past = resolved !== null && resolved.start.getTime() < now;
   return (
-    <div className="reminder">
-      <EventTime resolved={resolved} userTimeZone={userTimeZone} />
-      {past ? (
+    <>
+      {resolved && <EventTime resolved={resolved} userTimeZone={userTimeZone} />}
+      {past && (
         <p className="notice notice-warn">
           <AlertIcon width={14} height={14} /> This time has already passed, so act on it now.
         </p>
-      ) : (
+      )}
+      {(resolved || safeHttpUrl(step.link_url)) && (
         <div className="actions">
-          <CalendarActions resolved={resolved} />
+          {resolved && !past ? (
+            <CalendarActions resolved={resolved}>
+              <StepLink step={step} />
+            </CalendarActions>
+          ) : (
+            <StepLink step={step} />
+          )}
         </div>
       )}
-    </div>
+    </>
+  );
+}
+
+/** One expandable row: a line you can scan, with the details behind a tap. */
+function Row({
+  title,
+  note,
+  lead,
+  ref,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  lead?: ReactNode;
+  ref?: Ref<HTMLDetailsElement>;
+  children: ReactNode;
+}) {
+  return (
+    <details className="row" ref={ref}>
+      <summary>
+        {lead}
+        <span className="row-text">
+          <span className="row-title">{title}</span>
+          {note && <span className="row-note">{note}</span>}
+        </span>
+        <ChevronIcon className="chevron" />
+      </summary>
+      <div className="row-body">{children}</div>
+    </details>
   );
 }
 
@@ -109,7 +157,9 @@ export function PlanView({
 }) {
   const now = useNow();
   const [copied, setCopied] = useState(false);
+  const checksRef = useRef<HTMLDetailsElement>(null);
   const difficulty = DIFFICULTY[plan.difficulty];
+  const keyStep: PlanStep | undefined = plan.steps[keyStepIndex(plan)];
 
   const allEvents = [...plan.steps.map((s) => s.reminder), plan.main_event]
     .filter((e): e is CalendarEvent => e !== null)
@@ -118,6 +168,10 @@ export function PlanView({
 
   const mainEvent = plan.main_event ? resolveEvent(plan.main_event) : null;
   const sources = plan.sources.filter((s) => safeHttpUrl(s.url));
+  const extras = [
+    plan.pro_tips.length > 0 && count(plan.pro_tips.length, "tip"),
+    plan.backup_options.length > 0 && count(plan.backup_options.length, "backup"),
+  ].filter(Boolean);
 
   async function copyPlan() {
     try {
@@ -127,6 +181,12 @@ export function PlanView({
     } catch {
       // clipboard blocked; nothing useful to do
     }
+  }
+
+  function openChecks() {
+    if (!checksRef.current) return;
+    checksRef.current.open = true;
+    checksRef.current.scrollIntoView({ block: "center" });
   }
 
   return (
@@ -143,170 +203,179 @@ export function PlanView({
       )}
 
       <header className="card plan-hero">
-        <div className="tags">
-          <span className="tag">{CATEGORY[plan.category]}</span>
-          <span className={`tag tone-${difficulty.tone}`} title={plan.difficulty_reason}>
-            {difficulty.label}
-          </span>
-        </div>
+        <span className={`tag tone-${difficulty.tone}`}>{difficulty.label}</span>
         <h1 className="plan-title">{plan.title}</h1>
-        <p className="plan-summary">{plan.summary}</p>
-        <p className="muted small">{plan.difficulty_reason}</p>
-        <div className="actions">
-          {allEvents.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => downloadIcs(allEvents, plan.title)}
-            >
-              <CalendarIcon /> Add all {allEvents.length} to calendar (.ics)
-            </button>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={copyPlan}>
-            {copied ? <CheckIcon /> : <CopyIcon />} {copied ? "Copied" : "Copy plan"}
-          </button>
-        </div>
+        <p className="bottom-line">{plan.bottom_line || plan.summary}</p>
+        {keyStep && (
+          <div className="key-move">
+            <p className="eyebrow">Your key move</p>
+            <h2 className="key-title">{keyStep.title}</h2>
+            {!keyStep.reminder && <p className="muted key-when">{keyStep.when_label}</p>}
+            <StepActions step={keyStep} userTimeZone={meta.timezone} now={now} />
+          </div>
+        )}
+        {plan.confidence !== "high" && (
+          <p className="notice notice-warn">
+            <AlertIcon width={14} height={14} />
+            <span>
+              Some of this couldn&apos;t be fully confirmed.{" "}
+              <button type="button" className="inline-link" onClick={openChecks}>
+                See what to double-check
+              </button>
+            </span>
+          </p>
+        )}
       </header>
 
-      {plan.key_facts.length > 0 && (
-        <section className="facts" aria-label="Key facts">
-          {plan.key_facts.map((fact) => (
-            <div key={fact.label} className="fact">
-              <span className="fact-label">{fact.label}</span>
-              <span className="fact-value">{fact.value}</span>
-            </div>
-          ))}
-        </section>
-      )}
-
       <section>
-        <h2 className="section-title">Your game plan</h2>
-        <ol className="steps">
+        <h2 className="section-title">Your steps</h2>
+        <ol className="card rows steps-list">
           {plan.steps.map((step, i) => {
             const timing = TIMING[step.timing];
-            const link = safeHttpUrl(step.link_url);
             return (
-              <li key={i} className="step">
-                <span className={`step-num tone-${timing.tone}`}>{i + 1}</span>
-                <div className="card step-card">
-                  <div className="step-when">
-                    <span className={`tag tone-${timing.tone}`}>{timing.label}</span>
-                    <span className="muted small">{step.when_label}</span>
-                  </div>
-                  <h3 className="step-title">{step.title}</h3>
-                  <p className="step-detail">{step.detail}</p>
-                  {link && (
-                    <div className="actions">
-                      <a
-                        className="btn btn-link"
-                        href={link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {step.link_label || hostname(link)} <ArrowUpRightIcon />
-                      </a>
-                    </div>
-                  )}
-                  {step.reminder && (
-                    <Reminder event={step.reminder} userTimeZone={meta.timezone} now={now} />
-                  )}
-                </div>
+              <li key={i}>
+                <Row
+                  title={step.title}
+                  note={step.when_label || timing.label}
+                  lead={<span className={`step-num tone-${timing.tone}`}>{i + 1}</span>}
+                >
+                  <p>{step.detail}</p>
+                  <StepActions step={step} userTimeZone={meta.timezone} now={now} />
+                </Row>
               </li>
             );
           })}
         </ol>
       </section>
 
-      {plan.main_event && mainEvent && (
-        <section className="card big-day">
-          <p className="eyebrow">The big day</p>
-          <h2 className="big-day-title">{plan.main_event.title}</h2>
-          <EventTime resolved={mainEvent} userTimeZone={meta.timezone} />
-          {plan.main_event.location && (
-            <p className="muted small location">
-              <PinIcon width={14} height={14} /> {plan.main_event.location}
-            </p>
+      <section>
+        <h2 className="section-title">More details</h2>
+        <div className="card rows">
+          {mainEvent && (
+            <Row
+              title="Put the big day on your calendar"
+              note={formatInZone(mainEvent.start, mainEvent.event.timezone)}
+            >
+              <p>{mainEvent.event.title}</p>
+              <EventTime resolved={mainEvent} userTimeZone={meta.timezone} />
+              {mainEvent.event.location && (
+                <p className="muted location">
+                  <PinIcon width={14} height={14} /> {mainEvent.event.location}
+                </p>
+              )}
+              {mainEvent.start.getTime() >= now && (
+                <div className="actions">
+                  <CalendarActions resolved={mainEvent} />
+                </div>
+              )}
+            </Row>
           )}
-          {mainEvent.start.getTime() >= now && (
-            <div className="actions">
-              <CalendarActions resolved={mainEvent} />
-            </div>
+          <Row
+            title="How booking works"
+            note={plan.key_facts
+              .slice(0, 3)
+              .map((fact) => fact.label)
+              .join(", ")}
+          >
+            {plan.bottom_line && <p>{plan.summary}</p>}
+            <p className="muted">{plan.difficulty_reason}</p>
+            <dl className="facts">
+              {plan.key_facts.map((fact) => (
+                <div key={fact.label}>
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Row>
+          {extras.length > 0 && (
+            <Row title="Tips and backups" note={extras.join(", ")}>
+              {plan.pro_tips.length > 0 && (
+                <ul className="list">
+                  {plan.pro_tips.map((tip, i) => (
+                    <li key={i}>{tip}</li>
+                  ))}
+                </ul>
+              )}
+              {plan.backup_options.length > 0 && (
+                <>
+                  <h3 className="row-heading">If it doesn&apos;t work out</h3>
+                  <ul className="list">
+                    {plan.backup_options.map((option, i) => {
+                      const url = safeHttpUrl(option.url);
+                      return (
+                        <li key={i}>
+                          <strong>
+                            {url ? (
+                              <a href={url} target="_blank" rel="noopener noreferrer">
+                                {option.name}
+                              </a>
+                            ) : (
+                              option.name
+                            )}
+                          </strong>{" "}
+                          {option.detail}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </Row>
           )}
-        </section>
-      )}
-
-      {(plan.pro_tips.length > 0 || plan.backup_options.length > 0) && (
-        <div className="two-col">
-          {plan.pro_tips.length > 0 && (
-            <section className="card">
-              <h2 className="card-title">Pro tips</h2>
+          <Row
+            ref={checksRef}
+            title="What I assumed, and sources"
+            note={`${CONFIDENCE[plan.confidence]} confidence, ${count(sources.length, "source")}`}
+          >
+            {plan.assumptions.length > 0 && (
               <ul className="list">
-                {plan.pro_tips.map((tip, i) => (
-                  <li key={i}>{tip}</li>
+                {plan.assumptions.map((a, i) => (
+                  <li key={i}>{a}</li>
                 ))}
               </ul>
-            </section>
-          )}
-          {plan.backup_options.length > 0 && (
-            <section className="card">
-              <h2 className="card-title">If it doesn&apos;t work out</h2>
-              <ul className="list backups">
-                {plan.backup_options.map((option, i) => {
-                  const url = safeHttpUrl(option.url);
-                  return (
+            )}
+            {sources.length > 0 && (
+              <>
+                <h3 className="row-heading">Sources</h3>
+                <ul className="sources">
+                  {sources.map((s, i) => (
                     <li key={i}>
-                      <strong>
-                        {url ? (
-                          <a href={url} target="_blank" rel="noopener noreferrer">
-                            {option.name}
-                          </a>
-                        ) : (
-                          option.name
-                        )}
-                      </strong>
-                      <span className="muted"> {option.detail}</span>
+                      <a href={safeHttpUrl(s.url)!} target="_blank" rel="noopener noreferrer">
+                        <span className="source-host">{hostname(s.url)}</span>
+                        <span className="source-title">{s.title}</span>
+                      </a>
                     </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="muted small">
+              Planned {new Date(meta.generatedAt).toLocaleString()} for “{meta.prompt}”.
+            </p>
+          </Row>
         </div>
-      )}
-
-      <section className="card fine-print">
-        {plan.assumptions.length > 0 && (
-          <>
-            <h2 className="card-title">What I assumed</h2>
-            <ul className="list">
-              {plan.assumptions.map((a, i) => (
-                <li key={i}>{a}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {sources.length > 0 && (
-          <>
-            <h2 className="card-title">
-              Sources <span className={`tag tone-${plan.confidence === "high" ? "green" : plan.confidence === "medium" ? "gold" : "red"}`}>{plan.confidence} confidence</span>
-            </h2>
-            <ul className="sources">
-              {sources.map((s, i) => (
-                <li key={i}>
-                  <a href={safeHttpUrl(s.url)!} target="_blank" rel="noopener noreferrer">
-                    <span className="source-host">{hostname(s.url)}</span>
-                    <span className="source-title">{s.title}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        <p className="muted small">
-          Planned {new Date(meta.generatedAt).toLocaleString()} for “{meta.prompt}”. Booking
-          rules change, so give the official page a quick look before the big moment.
-        </p>
       </section>
+
+      <footer className="plan-foot">
+        <div className="actions">
+          {allEvents.length > 1 && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => downloadIcs(allEvents, plan.title)}
+            >
+              <CalendarIcon /> Save all {allEvents.length} reminders (.ics)
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost" onClick={copyPlan}>
+            {copied ? <CheckIcon /> : <CopyIcon />} {copied ? "Copied" : "Copy plan"}
+          </button>
+        </div>
+        <p className="muted small">
+          Booking rules change, so check the official page before the big moment.
+        </p>
+      </footer>
     </article>
   );
 }
