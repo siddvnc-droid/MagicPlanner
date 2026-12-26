@@ -4,336 +4,357 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Magic Planner</title>
-<meta name="claude:search" content="Magic Planner turns something you want to make happen, like a hard-to-book dinner reservation, concert tickets or a park permit, into a step-by-step plan. Claude searches the web for when booking opens, where to book and what to have ready, then gives you a one-line answer, the one move that matters and dated steps with Google Calendar reminders. You can change the date or number of people later without starting over. A warm, paper-toned planning tool with a single request box, example prompts and expandable steps.">
+<meta name="claude:search" content="Magic Planner turns something you want to make happen, like a hard-to-book dinner reservation, concert tickets or a park permit, into a short plan. Claude searches the web for when booking opens and where, then gives you the exact moment to act and Google Calendar reminders. You can change the date or number of people later. A deep wine-red page built around a large precision dial that turns to the moment that matters.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=block">
 <style>
 :root{
-  color-scheme:light dark;
-  --bg:light-dark(#f7f4ee,#15131d);
-  --surface:light-dark(#fff,#1e1b29);
-  --surface-2:light-dark(#fbf9f5,#252232);
-  --ink:light-dark(#1c1830,#f2eff8);
-  --ink-2:light-dark(#4a4560,#c7c1d8);
-  --ink-3:light-dark(#7a748c,#958fa8);
-  --line:light-dark(#e8e2d7,#34304a);
-  --violet:light-dark(#5b3df5,#a08dff);
-  --violet-ink:light-dark(#4527d6,#bcaeff);
-  --violet-soft:light-dark(#efebff,#2b2453);
-  --on-violet:light-dark(#fff,#15131d);
-  --gold:light-dark(#a06a0c,#ebb552);
-  --gold-soft:light-dark(#fbf0d9,#3a2e15);
-  --orange:light-dark(#b5520f,#f29a5e);
-  --orange-soft:light-dark(#fde9da,#3d2416);
-  --green:light-dark(#17784f,#61cb99);
-  --green-soft:light-dark(#e2f3ea,#16342a);
-  --red:light-dark(#b3341f,#f28e7a);
-  --red-soft:light-dark(#fbe6e1,#3e1d18);
-  --gray:light-dark(#5f5a70,#b8b2c8);
-  --gray-soft:light-dark(#efece6,#2b2839);
-  --shadow:0 1px 2px rgb(20 16 40/.05),0 10px 30px rgb(20 16 40/.07);
-  --display:"Fraunces",Georgia,serif;
-  --sans:"Inter",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+  /* the dial's field is the same wine red in both themes */
+  --case:#36070f;--face:#560d20;--on:#fff;--on-2:#f1caca;--on-line:rgb(255 214 210/.2);--glass:rgb(255 255 255/.11);--glass-hover:rgb(255 255 255/.18);--mark:#ff6a4d;
+  --ground:#fff;--raised:#fff;--tint:#f9f1f2;--ink:#1b0a0e;--ink-2:#69535a;--line:#eadde0;
+  --link:#8c1231;--solid:#560d20;--solid-hover:#6d1530;--on-solid:#fff;--warn:#c2391d;
+  --focus:var(--link);
+  --gutter:20px;--band:38px;--ease:cubic-bezier(.2,.8,.2,1);
+  interpolate-size:allow-keywords;
 }
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  color-scheme:dark;
+  --ground:#12080a;--raised:#1c0d11;--tint:#2c161c;--ink:#f8eff0;--ink-2:#c8b1b5;--line:#381b21;
+  --link:#ffb5a9;--solid:#f8eff0;--solid-hover:#fff;--on-solid:#36070f;--warn:#ff8f75;
+}}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --ground:#12080a;--raised:#1c0d11;--tint:#2c161c;--ink:#f8eff0;--ink-2:#c8b1b5;--line:#381b21;
+  --link:#ffb5a9;--solid:#f8eff0;--solid-hover:#fff;--on-solid:#36070f;--warn:#ff8f75;
+}
+@media(min-width:640px){:root{--gutter:40px;--band:44px}}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;padding:0}
-body{
-  min-height:100%;
-  background:
-    radial-gradient(1100px 500px at 15% -10%,rgb(91 61 245/.09),transparent 60%),
-    radial-gradient(900px 420px at 95% 0%,rgb(232 176 75/.13),transparent 60%),
-    var(--bg);
-  background-repeat:no-repeat;
-  color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip;
-}
-a{color:var(--violet-ink)}
-button{font:inherit}
 [hidden]{display:none!important}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.muted{color:var(--ink-3)}
-.small{font-size:.875rem}
+body{margin:0;min-height:100svh;background:var(--ground);color:var(--ink);font:400 16px/1.5 "Mona Sans",ui-sans-serif,system-ui,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip}
+@media(hover:none){body:has(dialog[open]){overflow:hidden}}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
+ol,ul{list-style:none}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:1px}
+svg{flex:none;display:block;fill:currentColor}
+::selection{background:var(--mark);color:var(--case)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+[tabindex="-1"]:focus{outline:none}
+.wrap{width:min(100% - 2*var(--gutter),1080px);margin-inline:auto}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-.shell{max-width:760px;margin:0 auto;padding:20px max(20px,env(safe-area-inset-right,0px)) 96px max(20px,env(safe-area-inset-left,0px))}
-.brand{display:flex;align-items:center;height:56px;margin-bottom:20px}
-.brand-mark{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;cursor:pointer;color:var(--ink);font:600 1.15rem var(--display)}
-.brand-mark svg{color:var(--violet)}
-svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-svg.i.fill{fill:currentColor;stroke:none}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:10px 20px;border:0;border-radius:12px;font-weight:600;line-height:1.2;letter-spacing:-.005em;text-decoration:none;transition:background .16s,opacity .16s,scale .16s var(--ease)}
+.btn:active{scale:.98}
+.btn:disabled{background:var(--tint);color:var(--ink-2);cursor:default}
+.btn-light{background:#fff;color:var(--case)}
+.btn-glass{background:var(--glass);color:var(--on)}
+.btn-solid{background:var(--solid);color:var(--on-solid)}
+.btn-soft{background:var(--tint);color:var(--ink)}
+.btn-small{min-height:44px;padding:8px 14px;border-radius:11px;font-size:15px;gap:7px}
+.btn-link{padding:0;border:0;background:none;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
 
-.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:24px}
-.card-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-size:1rem;font-weight:650}
-.section-title{margin:36px 0 16px;font:600 1.45rem/1.2 var(--display)}
-.eyebrow{margin:0 0 4px;font-size:.8rem;font-weight:650;color:var(--violet)}
-
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 18px;border-radius:999px;border:1px solid transparent;font-size:.92rem;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
-.btn:active{transform:translateY(1px)}
-.btn:focus-visible,.example:focus-visible,.recent-open:focus-visible,.recent-remove:focus-visible,.brand-mark:focus-visible,.change-form input:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--violet) 45%,transparent);outline-offset:2px}
-.btn-primary{background:var(--ink);color:var(--bg)}
-.btn-primary:hover{background:color-mix(in srgb,var(--ink) 86%,var(--violet))}
-.btn-primary:disabled{opacity:.4;cursor:not-allowed}
-.btn-primary svg{color:light-dark(#f5c76b,#a0780f)}
-.btn-lg{min-height:48px;padding:10px 22px;font-size:.98rem}
-.btn-ghost{background:var(--surface);border-color:var(--line);color:var(--ink)}
-.btn-ghost:hover{background:var(--surface-2);border-color:var(--ink-3)}
-.btn-calendar{background:var(--violet);color:var(--on-violet)}
-.btn-calendar:hover{background:var(--violet-ink)}
-.btn-link{background:var(--violet-soft);color:var(--violet-ink)}
-.btn-link:hover{background:color-mix(in srgb,var(--violet-soft) 80%,var(--violet))}
-.btn-text{padding:4px 8px;background:none;color:var(--ink-2)}
-.btn-text:hover{color:var(--ink)}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-
-.tag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:var(--gray-soft);color:var(--gray);font-size:.8rem;font-weight:650;white-space:nowrap}
-.tone-violet{background:var(--violet-soft);color:var(--violet-ink)}
-.tone-gold{background:var(--gold-soft);color:var(--gold)}
-.tone-orange{background:var(--orange-soft);color:var(--orange)}
-.tone-green{background:var(--green-soft);color:var(--green)}
-.tone-red{background:var(--red-soft);color:var(--red)}
-.tone-gray{background:var(--gray-soft);color:var(--gray)}
-
-.hero{margin:16px 0 28px}
-.hero-title{margin:0;font:600 clamp(2.2rem,6vw,3.3rem)/1.05 var(--display);letter-spacing:-.02em}
-.hero-title em{font-style:italic;font-weight:500;color:var(--violet)}
-.hero-sub{max-width:560px;margin:16px 0 0;color:var(--ink-2);font-size:1.05rem}
-.composer{padding:8px}
-.composer textarea{display:block;width:100%;min-height:104px;padding:14px 16px;border:0;border-radius:12px;resize:vertical;background:transparent;color:var(--ink);font:inherit;font-size:1.1rem;line-height:1.45}
-.composer textarea::placeholder{color:var(--ink-3)}
-.composer textarea:focus{outline:none}
-.composer-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-top:1px solid var(--line)}
-.examples{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}
-.example{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:.88rem;text-align:left;cursor:pointer;transition:border-color .15s,color .15s}
-.example:hover{border-color:var(--violet);color:var(--violet-ink)}
-.how{margin:20px 0 0;max-width:600px}
-
-.notice{display:flex;align-items:flex-start;gap:8px;margin:16px 0 0;padding:10px 14px;border-radius:10px;font-size:.9rem}
-.notice svg{margin-top:3px}
-.notice-info{background:var(--violet-soft);color:var(--violet-ink)}
-.notice-warn{background:var(--orange-soft);color:var(--orange)}
-
-.recent-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.recent-item{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.recent-open{flex:1;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:12px 16px;border:0;background:none;text-align:left;cursor:pointer;color:var(--ink)}
-.recent-open:hover{background:var(--surface-2)}
-.recent-title{font-weight:600}
-.recent-when{flex:none}
-.recent-remove{width:48px;border:0;border-left:1px solid var(--line);background:none;color:var(--ink-3);font-size:1.25rem;cursor:pointer}
-.recent-remove:hover{color:var(--red);background:var(--red-soft)}
-
-.research{padding:28px}
-.research-head{display:flex;gap:16px;align-items:flex-start}
-.orb{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:#fff;background:conic-gradient(from 0deg,#5b3df5,#8f6bff,#f5c76b,#5b3df5);animation:spin 6s linear infinite}
-.orb svg{width:20px;height:20px;animation:spin 6s linear infinite reverse}
-@keyframes spin{to{transform:rotate(360deg)}}
-.research-prompt{margin:0;font:600 1.45rem/1.2 var(--display);overflow-wrap:anywhere}
-.research-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:24px 0 8px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:.92rem}
-.research-phase{font-weight:650}
-.research-stats{color:var(--ink-3);font-variant-numeric:tabular-nums}
-.feed{margin:0;padding:0;list-style:none}
-.feed li{display:flex;align-items:flex-start;gap:12px;padding:10px 0;font-size:.95rem;animation:rise .35s ease-out both}
-.feed li+li{border-top:1px dashed var(--line)}
-@keyframes rise{from{opacity:0;transform:translateY(6px)}}
-.feed-icon{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--violet-soft);color:var(--violet-ink)}
-.feed li.write .feed-icon{background:var(--green-soft);color:var(--green)}
-.feed-body{flex:1;padding-top:4px;overflow-wrap:anywhere}
-.feed-body b{font-weight:600}
-.feed-state{flex:none;padding-top:6px;color:var(--green)}
-.feed li.active .feed-state{color:var(--ink-3)}
-.pulse{display:inline-block;width:8px;height:8px;margin:5px 4px;border-radius:50%;background:currentColor;animation:blink 1.2s ease-in-out infinite}
-@keyframes blink{50%{opacity:.25}}
-.research-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:.88rem}
-
-.error-card p{margin:0;color:var(--ink-2)}
-.error-card .card-title{color:var(--red)}
-
-.plan{display:grid;gap:16px;animation:rise .45s ease-out both}
-.back{justify-self:start;margin:-8px 0 0 -8px}
-.plan .notice{margin:0}
-.plan-hero{padding:28px}
-.plan-title{margin:14px 0 10px;font:600 clamp(1.8rem,5vw,2.4rem)/1.1 var(--display);letter-spacing:-.015em;overflow-wrap:anywhere}
-.bottom-line{margin:0;font-size:1.15rem;line-height:1.45;color:var(--ink-2)}
-.hero-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-9px -8px -9px 0}
-.change-form{display:grid;grid-template-columns:3fr 2fr;gap:14px 12px;margin:4px 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
-.change-form label{display:grid;gap:6px;font-size:.875rem;font-weight:600;color:var(--ink-2)}
-.change-form input{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:400 1rem/1.4 var(--sans);-webkit-appearance:none;appearance:none}
-.change-form input::placeholder{color:var(--ink-3)}
-.change-form .wide{grid-column:1/-1}
-.change-form .actions{margin-top:0}
-.key-move{margin-top:20px;padding:18px 20px 20px;border-radius:14px;background:var(--violet-soft)}
-.key-title{margin:0 0 6px;font-size:1.2rem;font-weight:650;line-height:1.3}
-.key-when{margin:0}
-.key-move .btn-link{background:var(--surface)}
-.key-move .btn-link:hover{background:var(--surface-2)}
-.key-move .actions{margin-top:14px}
-.key-move .notice{margin-top:10px}
-.key-move .muted{color:var(--ink-2)}
-.key-line{margin:6px 0 0;font-size:.9rem;color:var(--ink-2)}
-.actions+.key-line{margin-top:10px}
-.notice p{margin:0}
-.notice div p{margin:0 0 4px}
-.notice ul{margin:0 0 6px;padding-left:18px}
-.plan-hero>.notice{margin-top:14px}
-.inline-link{padding:0;border:0;background:none;color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.plan .section-title{margin:20px 0 12px}
-.card.rows{margin:0;padding:0;list-style:none;overflow:hidden}
-.rows>*+*{border-top:1px solid var(--line)}
-.row summary{display:flex;align-items:center;gap:14px;min-height:60px;padding:12px 18px;cursor:pointer;list-style:none}
-.row summary::-webkit-details-marker{display:none}
-.row summary:hover{background:var(--surface-2)}
-.row summary:focus-visible,.inline-link:focus-visible{outline:3px solid color-mix(in srgb,var(--violet) 45%,transparent);outline-offset:-3px}
-.row-text{flex:1;display:grid;gap:1px;overflow-wrap:anywhere}
-.row-title{font-weight:600;line-height:1.35}
-.row-note{font-size:.875rem;color:var(--ink-3)}
-.row summary>svg{color:var(--ink-3);transition:transform .15s}
-.row[open] summary>svg{transform:rotate(180deg)}
-.row-body{display:grid;gap:12px;padding:2px 18px 20px}
-.row-body>*{margin:0}
-.steps-list .row-body{padding-left:62px}
-.row-body p{color:var(--ink-2)}
-.row-body p.muted{color:var(--ink-3)}
-.row-body p.notice-warn{color:var(--orange)}
-.row-heading{font-size:.95rem;font-weight:650}
-.step-num{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:700;font-size:.875rem}
-.facts>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;padding:9px 0;border-top:1px solid var(--line)}
-.facts dt{color:var(--ink-3)}
-.facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-.plan-foot p{margin:14px 0 0}
-.plan-foot .actions{margin-top:4px}
-.event-time{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.94rem}
-.event-time svg{color:var(--gold)}
-.location{display:flex;align-items:center;gap:6px}
-.list{margin:0;padding-left:20px;display:grid;gap:8px;color:var(--ink-2)}
-.list li::marker{color:var(--violet)}
-.list strong{color:var(--ink)}
-.sources{display:grid;gap:6px;margin:0;padding:0;list-style:none}
-.sources a{display:flex;gap:10px;align-items:baseline;padding:4px 0;text-decoration:none;color:var(--ink-2)}
-.sources a:hover .source-title{text-decoration:underline}
-.source-host{flex:none;min-width:130px;font-size:.84rem;font-weight:650;color:var(--violet-ink)}
-.source-title{font-size:.92rem;overflow-wrap:anywhere}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:.9rem;box-shadow:var(--shadow);z-index:5}
-
-@media(max-width:560px){
-  .shell{padding-top:12px;padding-bottom:64px}
-  .brand{margin-bottom:4px}
-  .card,.plan-hero,.research{padding:20px}
-  .composer{padding:6px}
-  .composer-foot{flex-direction:column;align-items:stretch}
-  .composer-foot .muted{display:none}
-  .key-move{margin-inline:-8px;padding:16px}
-  .row summary{gap:12px;padding-inline:14px}
-  .row-body,.steps-list .row-body{padding-inline:14px}
-  .sources a{flex-direction:column;gap:0}
-  .source-host{min-width:0}
+/* the field: what's asked on top, the dial, then what to do */
+.field{--focus:#fff;position:relative;overflow:hidden;background:var(--case);color:var(--on)}
+.field.full{min-height:100svh}
+.dial{position:absolute;inset:0;width:100%;height:100%}
+.field>.wrap{position:relative}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;height:76px}
+.brand{min-height:44px;padding:0;border:0;background:none;text-align:left;font-size:17px;font-weight:600;line-height:1.15;font-stretch:112%;letter-spacing:-.015em}
+.nav-side{display:flex;flex:none;gap:8px}
+.nav .btn{white-space:nowrap}
+.top{padding-top:clamp(8px,2vw,24px);animation:enter .5s var(--ease) both}
+.headline{max-width:12em;font-size:clamp(41px,8.2vw,76px);font-weight:450;font-stretch:112%;line-height:1;letter-spacing:-.042em;text-wrap:balance}
+.title{max-width:18em;font-size:clamp(31px,5.6vw,48px);font-weight:450;font-stretch:112%;line-height:1.06;letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;padding-bottom:.08em}
+.lead{max-width:33em;margin-top:clamp(12px,1.8vw,18px);color:var(--on-2);font-size:clamp(17px,2.2vw,20px);line-height:1.45;text-wrap:pretty}
+.gap{height:calc(var(--band)*4 + 94px)}
+.face{padding-bottom:clamp(32px,5vw,56px);animation:enter .6s .08s var(--ease) both}
+@keyframes enter{from{opacity:0;translate:0 10px}}
+.label{max-width:min(24em,var(--clear,100%));font-size:clamp(17px,2.2vw,20px);font-weight:550;line-height:1.3;letter-spacing:-.01em;text-wrap:balance}
+.time{margin:14px 0 0 -.045em;font-size:clamp(84px,19vw,156px);font-weight:300;font-stretch:112%;line-height:.92;letter-spacing:-.05em;white-space:nowrap}
+.time i{font-style:normal;position:relative;top:-.055em;margin-inline:.012em .02em}
+.time small{margin-left:.1em;font-size:.33em;letter-spacing:-.02em}
+.time .digit{display:inline-block;width:.63em;letter-spacing:0;text-align:center}
+.time.word{font-size:clamp(60px,13vw,112px);white-space:normal;letter-spacing:-.045em;overflow-wrap:anywhere}
+.time.long{max-width:var(--clear-words,100%);font-size:clamp(38px,7vw,60px);line-height:1.04;letter-spacing:-.035em;text-wrap:balance}
+.when{margin-top:16px;font-size:clamp(19px,2.6vw,24px);font-weight:500;letter-spacing:-.015em;line-height:1.35}
+.when span{color:var(--on-2);font-weight:400}
+.fine{font-size:15px;line-height:1.45;color:var(--on-2);text-wrap:pretty}
+.face .actions{margin-top:26px}
+.face .fine{margin-top:16px}
+.face .when+.fine{margin-top:3px;font-size:16px}
+.face .notice{margin-top:26px;background:var(--glass)}
+.face .notice+.notice{margin-top:10px}
+.spec{margin-top:32px;border-top:1px solid var(--on-line)}
+.spec>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--on-line)}
+.spec dt{color:var(--on-2)}
+.spec dd{text-wrap:balance;font-weight:500;overflow-wrap:anywhere}
+.gauge{display:inline-flex;gap:3px;margin-right:9px}
+.gauge i{width:4px;height:13px;border-radius:1px;background:currentColor;opacity:.26}
+.gauge i.on{background:var(--mark);opacity:1}
+@media(min-width:700px){
+  .spec{display:flex;gap:20px 56px;padding-top:18px}
+  .spec>div{display:block;padding:0;border:0}
+  .spec dt{font-size:15px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* the request */
+.slip{max-width:760px;padding:10px;border-radius:20px;background:var(--raised);color:var(--ink);box-shadow:0 30px 70px -20px rgb(20 0 6/.6),0 2px 6px rgb(20 0 6/.2)}
+.slip textarea{display:block;width:100%;min-height:92px;max-height:320px;padding:14px 14px 8px;border:0;border-radius:12px;background:none;caret-color:var(--mark);resize:none;field-sizing:content;font-size:clamp(19px,2.6vw,23px);line-height:1.35;letter-spacing:-.012em}
+.slip textarea::placeholder,.input::placeholder{color:var(--ink-2);opacity:.88}
+.slip textarea:focus{outline:none}
+.slip:focus-within{outline:2px solid rgb(255 255 255/.5);outline-offset:3px}
+.slip-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-left:14px}
+.slip-foot .hint{color:var(--ink-2);font-size:15px}
+.cap-note{max-width:760px;margin-top:14px;padding:12px 16px;border-radius:12px;background:var(--glass)}
+
+/* while Claude works */
+.feed{display:grid;gap:12px;margin-top:24px;max-width:38em}
+.feed li{display:flex;gap:10px;color:var(--on-2);font-size:17px;line-height:1.4;text-wrap:balance;animation:enter .4s var(--ease) both}
+.feed li.active{color:var(--on)}
+.feed b{font-weight:600}
+.feed svg{margin-top:3px}
+.beat{flex:none;width:9px;height:9px;margin:8px 9px 0 0;border-radius:50%;background:var(--mark);animation:beat 1.4s ease-in-out infinite}
+@keyframes beat{50%{opacity:.3;scale:.7}}
+
+/* below the field */
+.body{padding-block:clamp(36px,6vw,72px) 96px;animation:enter .6s .14s var(--ease) both}
+.section{scroll-margin-top:24px}
+.section:not([hidden])+.section{margin-top:clamp(44px,7vw,80px)}
+.section>h2{margin-bottom:14px;font-size:25px;font-weight:500;font-stretch:112%;letter-spacing:-.025em;line-height:1.15}
+@media(min-width:900px){.section{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.5fr);gap:0 48px;align-items:start}.section>h2{position:sticky;top:24px;margin:15px 0 0}}
+.rows{border-bottom:1px solid var(--line)}
+.rows>*{border-top:1px solid var(--line)}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 16px;padding:18px 0;transition:padding .34s var(--ease)}
+.steps .line{grid-template-columns:88px minmax(0,1fr) auto}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+.row{scroll-margin-top:16px}
+.row-title{text-wrap:pretty;font-size:17px;font-weight:550;line-height:1.35;letter-spacing:-.008em;overflow-wrap:anywhere}
+.row-note{display:block;margin-top:2px;color:var(--ink-2);font-size:15px;font-weight:400;letter-spacing:0}
+.split .row-note{grid-area:2/1}
+.row-when{color:var(--ink-2);font-size:15px;line-height:1.35;padding-top:2px;overflow-wrap:anywhere}
+.row-when b{display:block;color:var(--ink);font-weight:550}
+.row.key .row-title::after{content:"";display:inline-block;width:8px;height:8px;margin-left:9px;border-radius:50%;background:var(--mark);vertical-align:.1em}
+.pm{position:relative;width:15px;height:15px;margin:4px 2px 0 0;color:var(--ink-2)}
+.pm::before,.pm::after{content:"";position:absolute;left:0;top:6.5px;width:15px;height:2px;border-radius:1px;background:currentColor;transition:rotate .3s var(--ease)}
+.pm::after{rotate:90deg}
+.row[open] .pm::after{rotate:0deg}
+.row::details-content{height:0;overflow:clip;transition:height .34s var(--ease),content-visibility .34s allow-discrete}
+.row[open]::details-content{height:auto}
+.row-body{display:grid;gap:14px;padding:0 32px 26px 0;color:var(--ink-2)}
+.row-body strong,.row-body h3{color:var(--ink);font-weight:550}
+.row-body h3{font-size:16px;margin-top:6px}
+.row-body a:not(.btn){color:var(--link)}
+.dots{display:grid;gap:9px}
+.dots li{position:relative;padding-left:18px}
+.dots li::before{content:"";position:absolute;left:2px;top:.66em;width:5px;height:5px;border-radius:50%;background:var(--mark)}
+.facts>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;padding:11px 0;border-top:1px solid var(--line)}
+.facts>div:last-child{border-bottom:1px solid var(--line)}
+.facts dd{color:var(--ink);font-weight:550;overflow-wrap:anywhere}
+.sources{display:grid;gap:10px}
+.sources a{display:block;text-decoration:none;overflow-wrap:anywhere;line-height:1.4}
+.sources small{display:block;color:var(--ink-2);font-size:14px}
+.icon-line{display:flex;gap:9px;align-items:flex-start}
+.icon-line svg{margin-top:3px}
+@media(min-width:640px){
+  .steps .line{grid-template-columns:136px minmax(0,1fr) auto;gap:4px 24px}
+  .steps .row-body{padding-left:160px}
+  .split .line{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .split .row-note{grid-area:1/2;margin:1px 0 0;text-align:right}
+  .steps .timed[open] .line{padding-bottom:2px}
+}
+.notice{display:flex;gap:13px;max-width:760px;padding:16px 20px 18px 17px;border-radius:14px}
+.notice>svg{margin-top:2px;color:var(--mark)}
+.notice>div{display:grid;gap:8px;justify-items:start}
+.updated{display:flex;align-items:center;gap:9px;margin-bottom:10px;color:var(--on-2)}
+.updated .btn-link{min-height:32px;color:var(--on)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;margin-top:clamp(36px,6vw,64px);color:var(--ink-2);font-size:15px}
+
+/* saved plans and examples */
+.plan-item{position:relative;display:flex;align-items:stretch}
+.plan-open{flex:1;display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;padding:18px 0;border:0;background:none;text-align:left}
+.plan-remove{display:grid;place-items:center;flex:none;width:44px;margin-right:-14px;border:0;background:none;color:var(--ink-2)}
+.example{text-wrap:pretty;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;width:100%;padding:18px 0;border:0;background:none;text-align:left;font-size:17px;font-weight:500;line-height:1.35;letter-spacing:-.008em}
+.example svg{margin-top:2px;color:var(--ink-2);transition:translate .25s var(--ease)}
+.how{margin-top:clamp(40px,6vw,64px);max-width:44em;color:var(--ink-2);font-size:15px}
+@media(min-width:640px){.plan-open{grid-template-columns:136px minmax(0,1fr);gap:24px}}
+
+/* changing a plan. Fixed, so it stays put while it fades where a closing dialog leaves the top layer at once. */
+.sheet{position:fixed;inset:0;z-index:1;width:min(100% - 32px,440px);max-height:min(100dvh - 32px,860px);margin:auto;padding:0;border:0;border-radius:24px;background:var(--raised);color:var(--ink);box-shadow:0 40px 100px rgb(20 0 6/.45);overflow:auto;overscroll-behavior:contain;opacity:0;translate:0 24px;transition:opacity .22s,translate .36s var(--ease),overlay .3s allow-discrete,display .3s allow-discrete}
+.sheet[open]{opacity:1;translate:0 0}
+@starting-style{.sheet[open]{opacity:0;translate:0 24px}}
+.sheet::backdrop{background:rgb(30 4 10/0);transition:background .3s,overlay .3s allow-discrete,display .3s allow-discrete}
+.sheet[open]::backdrop{background:rgb(30 4 10/.58)}
+@starting-style{.sheet[open]::backdrop{background:rgb(30 4 10/0)}}
+.sheet form{display:grid;gap:22px;padding:22px 24px 24px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center}
+.sheet-head h2{font-size:24px;font-weight:500;font-stretch:112%;letter-spacing:-.025em}
+.round{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:var(--tint)}
+.round:disabled{opacity:.35;cursor:default}
+.cal-head{display:flex;align-items:center;gap:8px}
+.cal-head p{flex:1;font-size:17px;font-weight:550;letter-spacing:-.01em}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-content:start;margin-top:12px;text-align:center}
+/* room for six weeks where it fits, so the arrows stay put from month to month */
+@media(min-height:764px),(max-width:560px) and (min-height:724px){.cal-grid{min-height:297px}}
+.cal-grid.turn{animation:turn .3s var(--ease)}
+@keyframes turn{from{opacity:0;translate:var(--from) 0}}
+.cal-grid span{padding:6px 0;color:var(--ink-2);font-size:14px}
+.cal-day{position:relative;height:44px;padding:0;border:0;border-radius:12px;background:none;font-size:16px;font-weight:500;font-variant-numeric:proportional-nums}
+.cal-day:disabled{color:var(--ink-2);opacity:.38;font-weight:400;cursor:default}
+.cal-day.today::after{content:"";position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--mark)}
+.cal-day.was[aria-pressed=false]{box-shadow:inset 0 0 0 1px var(--ink-2)}
+.cal-day[aria-pressed=true]{background:var(--solid);color:var(--on-solid);font-weight:600}
+.field-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:20px;border-top:1px solid var(--line)}
+.field-name{font-weight:550}
+.stepper{display:flex;align-items:center;gap:4px}
+.stepper input{width:60px;height:44px;padding:0;border:0;border-radius:12px;background:none;text-align:center;font-size:20px;font-weight:550}
+.stack{display:grid;gap:9px}
+.input{width:100%;height:50px;padding:0 15px;border:1px solid var(--line);border-radius:12px;background:var(--ground);font-size:16px}
+.sheet .btn-solid{width:100%}
+@media(max-width:560px){
+  .sheet{width:100%;max-width:none;max-height:calc(100dvh - 20px);margin:auto 0 0;border-radius:24px 24px 0 0;translate:0 100%}
+  @starting-style{.sheet[open]{opacity:1;translate:0 100%}}
+  .sheet form{padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));gap:18px}
+  .slip-foot{padding-left:0}
+  .slip-foot .hint,.wide-only{display:none}
+  .slip-foot .btn{width:100%}
+  .face>.actions .btn{flex:1 1 auto}
+  .btn-square{flex:none;width:44px;padding:0}
+}
+@media(max-width:350px){#change-btn svg{display:none}}
+/* a phone on its side: less headline, so the whole dial is on the first screen */
+@media(max-height:500px) and (min-width:640px){
+  :root{--band:34px}
+  .nav{height:60px}
+  .top{padding-top:0}
+  .headline{max-width:none;font-size:42px}
+  .title{font-size:36px}
+}
+
+.toast{position:fixed;display:flex;gap:12px;inset:auto 16px 24px;width:fit-content;margin-inline:auto;padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--ground);box-shadow:0 12px 40px rgb(20 0 6/.3);animation:enter .3s var(--ease)}
+/* only where there is a pointer to hover with */
+@media(hover:hover){
+  .btn-light:hover{background:#ffe9e6}
+  .btn-glass:hover{background:var(--glass-hover)}
+  .btn-solid:enabled:hover,a.btn-solid:hover{background:var(--solid-hover)}
+  .btn-soft:hover{background:var(--line)}
+  summary:hover .row-title,summary:hover .pm{color:var(--link)}
+  .sources a:hover span{text-decoration:underline}
+  .plan-open:hover .row-title,.example:hover{color:var(--link)}
+  .plan-remove:hover{color:var(--warn)}
+  .example:hover svg{translate:4px 0;color:var(--link)}
+  .round:hover:not(:disabled){background:var(--line)}
+  .cal-day:hover:not(:disabled,[aria-pressed=true]){background:var(--tint)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,*::backdrop,.row::details-content{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<main class="shell">
-  <nav class="brand">
-    <button type="button" class="brand-mark" id="home-btn">
-      <svg class="i fill" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M12 2.5c.4 3.9 1.3 6.3 2.8 7.8 1.5 1.5 3.9 2.4 7.7 2.7-3.8.4-6.2 1.3-7.7 2.8-1.5 1.5-2.4 3.9-2.8 7.7-.4-3.8-1.3-6.2-2.8-7.7C7.7 14.3 5.3 13.4 1.5 13c3.8-.3 6.2-1.2 7.7-2.7C10.7 8.8 11.6 6.4 12 2.5Z"/></svg>
-      Magic Planner
-    </button>
-  </nav>
+<main>
+  <div class="field" id="field">
+    <canvas class="dial" id="dial" aria-hidden="true"></canvas>
 
-  <div id="v-home">
-    <section class="hero">
-      <h1 class="hero-title">What do you want to <em>make happen</em>?</h1>
-      <p class="hero-sub">Name the dinner, the tickets, the permit, the trip. I'll research when booking opens, where to book and what to have ready, then hand you a short plan with Google Calendar reminders.</p>
-    </section>
-
-    <form class="card composer" id="composer">
-      <label for="plan-input" class="sr-only">What do you want to plan?</label>
-      <textarea id="plan-input" rows="3" maxlength="1500" placeholder="e.g. Dinner at Carbone in NYC for 4 on Valentine's Day"></textarea>
-      <div class="composer-foot">
-        <span class="muted small">Include the date and party size if you know them.</span>
-        <button type="submit" class="btn btn-primary btn-lg" id="go" disabled>
-          <svg class="i fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.4 3.9 1.3 6.3 2.8 7.8 1.5 1.5 3.9 2.4 7.7 2.7-3.8.4-6.2 1.3-7.7 2.8-1.5 1.5-2.4 3.9-2.8 7.7-.4-3.8-1.3-6.2-2.8-7.7C7.7 14.3 5.3 13.4 1.5 13c3.8-.3 6.2-1.2 7.7-2.7C10.7 8.8 11.6 6.4 12 2.5Z"/></svg>
-          Make it happen
-        </button>
+    <nav class="wrap nav" aria-label="Main">
+      <button type="button" class="brand" id="home-btn">Magic Planner</button>
+      <div class="nav-side" data-view="home"><button type="button" class="btn btn-glass btn-small" id="plans-btn" hidden>Your plans</button></div>
+      <div class="nav-side" data-view="research" hidden><button type="button" class="btn btn-glass btn-small" id="stop">Cancel</button></div>
+      <div class="nav-side" data-view="plan" hidden>
+        <button type="button" class="btn btn-glass btn-small" id="change-btn" data-icon="pencil">Change plan</button>
+        <button type="button" class="btn btn-glass btn-small btn-square" id="new-btn" data-icon="plus" aria-label="New plan"><span class="wide-only">New plan</span></button>
       </div>
+    </nav>
+
+    <div class="wrap top" data-view="home">
+      <h1 class="headline">What do you want to make happen?</h1>
+      <p class="lead">Name the dinner, tickets, permit or trip. You get the exact moment to book, and a reminder in Google Calendar.</p>
+    </div>
+    <div class="wrap top" data-view="research" hidden>
+      <h1 class="title" id="r-prompt"></h1>
+      <p class="lead" id="r-change"></p>
+    </div>
+    <div class="wrap top" data-view="error" hidden>
+      <h1 class="title">That didn't work</h1>
+      <p class="lead" id="err-msg" role="alert"></p>
+    </div>
+    <div class="wrap top" data-view="plan" id="plan-top" hidden></div>
+
+    <div class="wrap gap" id="gap"></div>
+
+    <form class="wrap face" data-view="home" id="composer">
+      <div class="slip">
+        <label for="plan-input" class="sr-only">What do you want to plan?</label>
+        <textarea id="plan-input" rows="2" maxlength="1500" placeholder="Dinner at Carbone in NYC for 4 on Valentine's Day"></textarea>
+        <div class="slip-foot">
+          <span class="hint">Add the date and party size if you know them.</span>
+          <button type="submit" class="btn btn-solid" id="go">Make it happen</button>
+        </div>
+      </div>
+      <p class="cap-note" id="cap-note" role="status" hidden></p>
     </form>
-
-    <p class="notice notice-warn" id="cap-note" role="status" hidden></p>
-
-    <section class="examples" aria-label="Examples">
-      <span class="muted small">Try:</span>
-      <button type="button" class="example">Dinner at Carbone in NYC for 4 on Valentine's Day</button>
-      <button type="button" class="example">Hike Half Dome in Yosemite this summer</button>
-      <button type="button" class="example">Omakase at Sushi Nakazawa for 2 on our anniversary, March 20</button>
-      <button type="button" class="example">See the Northern Lights in Tromsø in February</button>
-    </section>
-
-    <p class="muted small how">Plans run on your own Claude account. Claude searches the web for each plan or change, which counts toward your usage, and the first time it asks for your permission. What you type is used as search terms, so leave out anything private.</p>
-
-    <section id="recent" hidden>
-      <h2 class="section-title">Your recent plans</h2>
-      <ul class="recent-list" id="recent-list"></ul>
-    </section>
+    <div class="wrap face" data-view="research" hidden>
+      <p class="label" id="r-phase"></p>
+      <p class="time" id="r-time"></p>
+      <ol class="feed" id="r-feed" aria-live="polite"></ol>
+      <p class="fine">Hard-to-book plans can take a minute or two.</p>
+    </div>
+    <div class="wrap face" data-view="error" hidden>
+      <div class="actions">
+        <button type="button" class="btn btn-light" id="retry">Try again</button>
+        <button type="button" class="btn btn-glass" id="edit">Edit request</button>
+      </div>
+    </div>
+    <div class="wrap face" data-view="plan" id="plan-face" hidden></div>
   </div>
 
-  <section class="card research" id="v-research" aria-live="polite" hidden>
-    <div class="research-head">
-      <div class="orb" aria-hidden="true"><svg class="i fill" viewBox="0 0 24 24"><path d="M12 2.5c.4 3.9 1.3 6.3 2.8 7.8 1.5 1.5 3.9 2.4 7.7 2.7-3.8.4-6.2 1.3-7.7 2.8-1.5 1.5-2.4 3.9-2.8 7.7-.4-3.8-1.3-6.2-2.8-7.7C7.7 14.3 5.3 13.4 1.5 13c3.8-.3 6.2-1.2 7.7-2.7C10.7 8.8 11.6 6.4 12 2.5Z"/></svg></div>
-      <div>
-        <p class="eyebrow" id="r-eyebrow">Planning</p>
-        <h2 class="research-prompt" id="r-prompt"></h2>
-      </div>
-    </div>
-    <div class="research-meta">
-      <span class="research-phase" id="r-phase">Getting started</span>
-      <span class="research-stats" id="r-time">0:00</span>
-    </div>
-    <ol class="feed" id="r-feed"></ol>
-    <div class="research-foot">
-      <span class="muted">Hard-to-book plans can take a minute or two.</span>
-      <button type="button" class="btn btn-ghost" id="stop">Cancel</button>
-    </div>
-  </section>
-
-  <section class="card error-card" id="v-error" role="alert" hidden>
-    <h2 class="card-title">
-      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
-      That didn't work
-    </h2>
-    <p id="err-msg"></p>
-    <div class="actions">
-      <button type="button" class="btn btn-primary" id="retry">Try again</button>
-      <button type="button" class="btn btn-ghost" id="edit">Edit request</button>
-    </div>
-  </section>
-
-  <article class="plan" id="v-plan" hidden></article>
+  <div class="wrap body" data-view="home">
+    <section class="section" id="recent" hidden>
+      <h2>Your plans</h2>
+      <ul class="rows" id="recent-list"></ul>
+    </section>
+    <section class="section">
+      <h2>Try one of these</h2>
+      <ul class="rows">
+        <li><button type="button" class="example">Dinner at Carbone in NYC for 4 on Valentine's Day</button></li>
+        <li><button type="button" class="example">Hike Half Dome in Yosemite this summer</button></li>
+        <li><button type="button" class="example">Omakase at Sushi Nakazawa for 2 on our anniversary, March 20</button></li>
+        <li><button type="button" class="example">See the Northern Lights in Tromsø in February</button></li>
+      </ul>
+    </section>
+    <p class="how">Plans run on your own Claude account. Claude searches the web for each plan or change, which counts toward your usage, and the first time it asks for your permission. What you type is used as search terms, so leave out anything private.</p>
+  </div>
+  <div class="wrap body" data-view="plan" id="plan-body" hidden></div>
 </main>
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-title"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script type="module">
 {
-/* ---------- icons (fixed markup, never model text) ---------- */
+/* ---------- icons: Phosphor Bold, copyright (c) 2023 Phosphor Icons, MIT license ---------- */
 const ICONS = {
-  sparkle: '<path d="M12 2.5c.4 3.9 1.3 6.3 2.8 7.8 1.5 1.5 3.9 2.4 7.7 2.7-3.8.4-6.2 1.3-7.7 2.8-1.5 1.5-2.4 3.9-2.8 7.7-.4-3.8-1.3-6.2-2.8-7.7C7.7 14.3 5.3 13.4 1.5 13c3.8-.3 6.2-1.2 7.7-2.7C10.7 8.8 11.6 6.4 12 2.5Z"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  out: '<path d="M7 17 17 7M8 7h9v9"/>',
-  back: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
-  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
-  chevron: '<path d="m6 9 6 6 6-6"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
-  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  "arrow-right": "M224.49,136.49l-72,72a12,12,0,0,1-17-17L187,140H40a12,12,0,0,1,0-24H187L135.51,64.48a12,12,0,0,1,17-17l72,72A12,12,0,0,1,224.49,136.49Z",
+  out: "M204,64V168a12,12,0,0,1-24,0V93L72.49,200.49a12,12,0,0,1-17-17L163,76H88a12,12,0,0,1,0-24H192A12,12,0,0,1,204,64Z",
+  calendar: "M208,28H188V24a12,12,0,0,0-24,0v4H92V24a12,12,0,0,0-24,0v4H48A20,20,0,0,0,28,48V208a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V48A20,20,0,0,0,208,28ZM68,52a12,12,0,0,0,24,0h72a12,12,0,0,0,24,0h16V76H52V52ZM52,204V100H204V204Zm112-52a12,12,0,0,1-12,12H140v12a12,12,0,0,1-24,0V164H104a12,12,0,0,1,0-24h12V128a12,12,0,0,1,24,0v12h12A12,12,0,0,1,164,152Z",
+  left: "M168.49,199.51a12,12,0,0,1-17,17l-80-80a12,12,0,0,1,0-17l80-80a12,12,0,0,1,17,17L97,128Z",
+  right: "M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z",
+  check: "M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z",
+  copy: "M216,28H88A12,12,0,0,0,76,40V76H40A12,12,0,0,0,28,88V216a12,12,0,0,0,12,12H168a12,12,0,0,0,12-12V180h36a12,12,0,0,0,12-12V40A12,12,0,0,0,216,28ZM156,204H52V100H156Zm48-48H180V88a12,12,0,0,0-12-12H100V52H204Z",
+  minus: "M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128Z",
+  pencil: "M230.14,70.54,185.46,25.85a20,20,0,0,0-28.29,0L33.86,149.17A19.85,19.85,0,0,0,28,163.31V208a20,20,0,0,0,20,20H92.69a19.86,19.86,0,0,0,14.14-5.86L230.14,98.82a20,20,0,0,0,0-28.28ZM91,204H52V165l84-84,39,39ZM192,103,153,64l18.34-18.34,39,39Z",
+  plus: "M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z",
+  close: "M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z",
+  pin: "M128,60a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,60Zm0,64a20,20,0,1,1,20-20A20,20,0,0,1,128,124Zm0-112a92.1,92.1,0,0,0-92,92c0,77.36,81.64,135.4,85.12,137.83a12,12,0,0,0,13.76,0,259,259,0,0,0,42.18-39C205.15,170.57,220,136.37,220,104A92.1,92.1,0,0,0,128,12Zm31.3,174.71A249.35,249.35,0,0,1,128,216.89a249.35,249.35,0,0,1-31.3-30.18C80,167.37,60,137.31,60,104a68,68,0,0,1,136,0C196,137.31,176,167.37,159.3,186.71Z",
+  warning: "M240.26,186.1,152.81,34.23h0a28.74,28.74,0,0,0-49.62,0L15.74,186.1a27.45,27.45,0,0,0,0,27.71A28.31,28.31,0,0,0,40.55,228h174.9a28.31,28.31,0,0,0,24.79-14.19A27.45,27.45,0,0,0,240.26,186.1Zm-20.8,15.7a4.46,4.46,0,0,1-4,2.2H40.55a4.46,4.46,0,0,1-4-2.2,3.56,3.56,0,0,1,0-3.73L124,46.2a4.77,4.77,0,0,1,8,0l87.44,151.87A3.56,3.56,0,0,1,219.46,201.8ZM116,136V104a12,12,0,0,1,24,0v32a12,12,0,0,1-24,0Zm28,40a16,16,0,1,1-16-16A16,16,0,0,1,144,176Z",
 };
-function icon(name, size) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", name === "sparkle" ? "i fill" : "i");
-  if (size) svg.style.cssText = `width:${size}px;height:${size}px`;
-  svg.innerHTML = ICONS[name];
+function icon(name, size = 18) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 256 256", width: size, height: size, "aria-hidden": "true" })) svg.setAttribute(k, v);
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
   return svg;
 }
 
@@ -410,6 +431,11 @@ function formatInZone(date, timeZone) {
 }
 
 const clock = (date, timeZone) => new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(date);
+const shortDay = (date, timeZone) => new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(date);
+
+/* The clock on the wall there, as a timestamp whose UTC parts are the local ones. */
+const wallTime = (instant, timeZone) => Number(instant) + zoneOffsetMs(new Date(instant), timeZone);
+const isoDay = (wall) => new Date(wall).toISOString().slice(0, 10);
 
 const LEAD_MINUTES = 10;
 
@@ -444,11 +470,8 @@ const CATEGORIES = ["dining", "tickets", "travel", "outdoors", "activity", "appo
 const DIFFICULTIES = ["easy", "moderate", "competitive", "very_competitive"];
 const TIMINGS = ["now", "scheduled", "day_of", "anytime"];
 const CONFIDENCES = ["high", "medium", "low"];
-const DIFFICULTY = {
-  easy: ["Easy to get", "green"], moderate: ["Moderate", "gold"],
-  competitive: ["Competitive", "orange"], very_competitive: ["Very competitive", "red"],
-};
-const TIMING = { now: ["Do now", "violet"], scheduled: ["Scheduled", "gold"], day_of: ["Day of", "green"], anytime: ["Before the day", "gray"] };
+const DIFFICULTY = { easy: ["Easy to get", 1], moderate: ["Moderate", 2], competitive: ["Competitive", 3], very_competitive: ["Very competitive", 4] };
+const TIMING = { now: "Now", scheduled: "Scheduled", day_of: "On the day", anytime: "Before the day" };
 const CONFIDENCE_LABEL = { high: "High", medium: "Medium", low: "Low" };
 
 const SHAPE = `Event = {
@@ -698,6 +721,92 @@ function checkReleaseDay(plan, now) {
   return plan;
 }
 
+/*
+ * What a plan leads with: its key step's time, "now" once that is due, or the day
+ * itself. "there" marks a time to read on the venue's clock, since that's where they'll be.
+ */
+function keyMoment(plan, now) {
+  const step = plan.steps[keyStepIndex(plan)];
+  const day = resolveEvent(plan.main_event), due = resolveEvent(step?.reminder);
+  if (day && day.end.getTime() < now) return { kind: "over", at: day.start, zone: day.event.timezone, there: true };
+  if (due && due.start.getTime() < now) return { kind: "now", was: due.start };
+  if (due) return { kind: "time", at: due.start, zone: due.event.timezone };
+  if (step?.timing === "now") return { kind: "now" };
+  if (day && step?.timing === "day_of") return { kind: "time", at: day.start, zone: day.event.timezone, there: true };
+  return { kind: "word", word: step?.when_label || TIMING[step?.timing ?? "anytime"], at: day?.start, zone: day?.event.timezone, there: true };
+}
+
+/* The next dated thing in a plan, for the list of saved plans. */
+function nextUp(plan, now) {
+  const dated = [...plan.steps.map((s) => [s.title, s.reminder]), [plan.main_event?.title, plan.main_event]];
+  return dated.map(([title, ev]) => ({ title, at: resolveEvent(ev)?.start })).filter((x) => x.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
+}
+
+/* "in 20 days", "tomorrow", "in 5 hours" */
+function howSoon(at, now, timeZone) {
+  const soon = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
+  const minutes = Math.max(0, Math.round((at - now) / 60000));
+  const days = Math.floor(wallTime(at, timeZone) / DAY_MS) - Math.floor(wallTime(now, timeZone) / DAY_MS);
+  if (days > 0 && minutes >= 720) return soon.format(days, "day");
+  return minutes >= 60 ? soon.format(Math.round(minutes / 60), "hour") : soon.format(minutes, "minute");
+}
+
+const zoneName = (at, zone) => new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(at).find((x) => x.type === "timeZoneName").value;
+
+/* The same moment where the venue is, such as "10:00 AM Eastern Time", or nothing if it reads the same here. */
+function venueTime(at, zone, timeZone) {
+  const there = clock(at, zone), otherDay = shortDay(at, zone) !== shortDay(at, timeZone);
+  if (!otherDay && there === clock(at, timeZone)) return "";
+  return `${there} ${zoneName(at, zone)}${otherDay ? `, ${shortDay(at, zone)}` : ""}`;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/* The days of a month (counted from 0) as YYYY-MM-DD, after enough blanks to start on the right weekday. */
+function monthDays(year, month) {
+  const blanks = new Date(Date.UTC(year, month, 1)).getUTCDay(), length = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return [...Array(blanks).fill(null), ...Array.from({ length }, (_, i) => isoDay(Date.UTC(year, month, i + 1)))];
+}
+
+/* The same day some months away, or that month's last day if it's shorter. */
+function shiftMonth(day, by) {
+  const [y, m, d] = day.split("-").map(Number);
+  return isoDay(Date.UTC(y, m - 1 + by, Math.min(d, new Date(Date.UTC(y, m + by, 0)).getUTCDate())));
+}
+
+const HOLIDAYS = [[/new year'?s? eve/i, 12, 31], [/new year/i, 1, 1], [/valentine/i, 2, 14], [/halloween/i, 10, 31], [/christmas eve/i, 12, 24], [/christmas/i, 12, 25]];
+const MONTH_NAME = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const DAY_NUMBER = "(\\d{1,2})(?:st|nd|rd|th)?";
+
+/*
+ * The day and time named in a request, as wall time, so the dial can turn to
+ * them while someone types. It only moves the dial; Claude reads the request itself.
+ */
+function typedMoment(text, now, timeZone) {
+  const wall = wallTime(now, timeZone), today = Math.floor(wall / DAY_MS) * DAY_MS;
+  const next = (month, date) => {
+    const on = (year) => Date.UTC(year, month - 1, date), year = new Date(today).getUTCFullYear();
+    if (!(date >= 1) || new Date(on(year)).getUTCMonth() !== month - 1) return null;
+    return on(year) < today ? on(year + 1) : on(year);
+  };
+  const monthOf = (name) => MONTHS.findIndex((m) => m.toLowerCase().startsWith(name.slice(0, 3).toLowerCase())) + 1;
+  const monthFirst = new RegExp(`\\b${MONTH_NAME}\\.?\\s+${DAY_NUMBER}\\b`, "i").exec(text);
+  const dayFirst = new RegExp(`\\b${DAY_NUMBER}\\s+(?:of\\s+)?${MONTH_NAME}\\b`, "i").exec(text);
+  const holiday = HOLIDAYS.find(([name]) => name.test(text));
+  const weekday = WEEKDAYS.findIndex((name) => new RegExp(`\\b${name}\\b`, "i").test(text));
+  const day = monthFirst ? next(monthOf(monthFirst[1]), +monthFirst[2])
+    : dayFirst ? next(monthOf(dayFirst[2]), +dayFirst[1])
+    : holiday ? next(holiday[1], holiday[2])
+    : /\btomorrow\b/i.test(text) ? today + DAY_MS
+    : weekday >= 0 ? today + (((weekday - new Date(today).getUTCDay() + 6) % 7) + 1) * DAY_MS
+    : null;
+  const time = /\b(1[0-2]|[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b/i.exec(text);
+  if (day === null && !time) return null;
+  const clockMs = time ? (((+time[1] % 12) + (time[3].toLowerCase() === "p" ? 12 : 0)) * 60 + +(time[2] ?? 0)) * 60000 : wall % DAY_MS;
+  return (day ?? today) + Math.floor(clockMs / 60000) * 60000;
+}
+
 const planDay = (plan) => plan.main_event?.start_local.slice(0, 10) ?? "";
 
 /*
@@ -767,9 +876,9 @@ function planToText(plan) {
 
 /* ---------- state ---------- */
 const $ = (id) => document.getElementById(id);
-const input = $("plan-input");
-const views = { home: $("v-home"), research: $("v-research"), error: $("v-error"), plan: $("v-plan") };
+const input = $("plan-input"), sheet = $("sheet");
 const userTz = (() => { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; return isValidTimeZone(tz) ? tz : "UTC"; })();
+const calm = matchMedia("(prefers-reduced-motion:reduce)");
 const RECENT_KEY = "magic-planner:recent-plans";
 let view = "home";
 let current = null;        // the open plan: { id, plan, meta }
@@ -789,41 +898,258 @@ const caps = (async () => {
 })();
 
 function note(text) { const n = $("cap-note"); n.textContent = text; n.hidden = false; }
-function unavailable(text) { available = false; note(text); syncButton(); }
-function syncButton() { $("go").disabled = !available || input.value.trim().length < 3; }
+function unavailable(text) { available = false; $("go").disabled = true; note(text); }
 
 function show(name) {
   view = name;
-  for (const [k, el] of Object.entries(views)) el.hidden = k !== name;
+  for (const el of document.querySelectorAll("[data-view]")) el.hidden = el.dataset.view !== name;
+  $("field").classList.toggle("full", name === "research" || name === "error");
   if (name === "home") renderRecent();
   window.scrollTo({ top: 0 });
+  dial.place();
+  aimDial();
 }
+
+const scrollTo = (el) => el.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
 
 let toastTimer;
-function toast(text) {
-  const t = $("toast");
-  t.textContent = text; t.hidden = false;
+function toast(text, undo) {
+  const t = $("toast"), close = () => { t.hidden = true; };
+  t.replaceChildren(text, ...(undo ? [h("button", { type: "button", class: "btn-link", onclick: () => { undo(); close(); } }, "Undo")] : []));
+  t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  toastTimer = setTimeout(close, undo ? 6000 : 2600);
 }
 
-/* ---------- recent plans (this browser only) ---------- */
+/* ---------- the dial ---------- */
+/*
+ * Four rings turn under a fixed marker: month, day, hour and minute. Each is an
+ * endless tape bent around one large wheel, and its position is a plain number:
+ * the months, days, hours or minutes on the clock since 1970. It's a picture of
+ * times the page also gives as text, so screen readers skip it.
+ */
+const dial = (() => {
+  const canvas = $("dial"), c = canvas.getContext("2d"), plate = document.createElement("canvas"), p = plate.getContext("2d");
+  const mod = (a, n) => ((a % n) + n) % n;
+  const turn = Math.PI * 2;
+  /* gap: pixels between labels. parts: ticks per label. reach: most labels to turn past. pace: how briskly it settles. drift: labels a second while searching. */
+  const rings = [
+    { gap: 236, parts: 4, reach: 8, pace: 5.6, drift: .3, at: (t) => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); }, label: (i) => MONTHS[mod(i, 12)] },
+    { gap: 92, parts: 4, reach: 22, pace: 5, drift: -1, at: (t) => Math.floor(t / DAY_MS), label: (i) => { const d = new Date(i * DAY_MS); return `${WEEKDAYS[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()}`; } },
+    { gap: 104, parts: 12, reach: 20, pace: 4.4, drift: .75, at: (t) => Math.floor(t / 3600000), label: (i) => `${mod(i + 11, 12) + 1} ${mod(i, 24) < 12 ? "AM" : "PM"}` },
+    { gap: 68, parts: 6, reach: 30, pace: 3.8, drift: -1.7, at: (t) => Math.floor(t / 60000), label: (i) => `:${String(mod(i, 60)).padStart(2, "0")}` },
+  ];
+  const top = { pos: 0, vel: 0, goal: null };   // where the outer edge meets the marker
+  const ABOVE = 4;   // rows of case above the wheel in the plate, in device pixels
+  let mode = "clock", moment = 0, frame = 0, last = 0, drawnAt = null, plateFor = "";
+  let w = 0, tall = 0, k = 1, x = 0, band = 0, R = 0, colors = {};
+
+  /* The clock moves once a second, or once a minute with reduced motion. */
+  const clockNow = () => { const beat = calm.matches ? 60000 : 1000; return Math.floor(wallTime(Date.now(), userTz) / beat) * beat; };
+  const goals = () => { const t = mode === "point" ? moment : clockNow(); return rings.map((r) => r.at(t)); };
+
+  /* A spring with no bounce: quick to leave, slow to arrive. Returns whether it is still moving. */
+  function settle(s, goal, pace, dt, gap = 1) {
+    const away = s.pos - goal, push = (s.vel + pace * away) * dt, fade = Math.exp(-pace * dt);
+    s.pos = goal + (away + push) * fade;
+    s.vel = (s.vel - pace * push) * fade;
+    if (Math.abs(s.pos - goal) * gap > .15 || Math.abs(s.vel) * gap > 1.5) return true;
+    s.pos = goal; s.vel = 0;
+    return false;
+  }
+
+  function step(time) {
+    const dt = Math.min(.1, Math.max(0, time - last) / 1000), goal = goals();
+    last = time;
+    let moving = settle(top, top.goal, 9, dt);
+    rings.forEach((r, i) => {
+      if (mode === "spin") { r.vel += (r.drift - r.vel) * (1 - Math.exp(-2.5 * dt)); r.pos += r.vel * dt; moving = true; }
+      else if (settle(r, goal[i], r.pace, dt, r.gap)) moving = true;
+    });
+    draw();
+    frame = moving ? requestAnimationFrame(step) : 0;
+  }
+  function wake() {
+    if (calm.matches) {
+      cancelAnimationFrame(frame); frame = 0;
+      top.pos = top.goal; top.vel = 0;
+      goals().forEach((goal, i) => { rings[i].pos = goal; rings[i].vel = 0; });
+      draw();
+    } else if (!frame) { last = performance.now(); frame = requestAnimationFrame(step); }
+  }
+
+  /* Far-off times are reached in a few turns. Whole labels are skipped, so the ticks never jump. */
+  function aim() {
+    goals().forEach((goal, i) => {
+      const r = rings[i], away = goal - r.pos;
+      if (Math.abs(away) > r.reach) r.pos += Math.round(away - Math.sign(away) * r.reach);
+    });
+    wake();
+  }
+
+  /* Light on brushed metal: two soft beams and a fine grain, all from the wheel's centre. */
+  function paintLight(cy) {
+    const from = -.35, span = 1.5, light = p.createConicGradient(from - Math.PI / 2, x, cy), stops = 240;
+    let seed = 7;
+    for (let i = 0; i <= stops; i++) {
+      const a = from + (i / stops) * span;
+      seed = (seed * 16807) % 2147483647;
+      const glow = .2 * Math.exp(-(((a - .2) / .17) ** 2)) + .08 * Math.exp(-(((a + .12) / .07) ** 2)) + .014 * (seed / 2147483647);
+      light.addColorStop((i / stops) * (span / turn), `rgba(255,74,92,${glow.toFixed(4)})`);
+    }
+    light.addColorStop(span / turn + .001, "rgba(255,74,92,0)");
+    p.fillStyle = light; p.fill();
+  }
+
+  /* The parts that don't turn: case, brushed face and the four ring beds. Painted once for each size, then slid to wherever the wheel is. */
+  function paintPlate() {
+    const cy = ABOVE / k + R;
+    p.setTransform(k, 0, 0, k, 0, 0);
+    p.fillStyle = colors.case;
+    p.fillRect(0, 0, w, plate.height / k);
+    p.beginPath(); p.arc(x, cy, R, 0, turn); p.fillStyle = colors.face; p.fill();
+    if (p.createConicGradient) paintLight(cy);
+    p.lineWidth = 1;
+    rings.forEach((_, n) => {
+      const ro = R - n * band;
+      p.beginPath(); p.arc(x, cy, ro, 0, turn); p.arc(x, cy, ro - band, 0, turn, true);
+      p.fillStyle = n % 2 ? "rgba(34,0,9,.2)" : "rgba(34,0,9,.36)"; p.fill();
+    });
+    for (let n = 0; n <= rings.length; n++) { p.beginPath(); p.arc(x, cy, R - n * band, 0, turn); p.strokeStyle = "rgba(255,214,210,.2)"; p.stroke(); }
+  }
+
+  function draw() {
+    if (!w) return;
+    const row = Math.round(top.pos * k), y = row / k, cy = y + R, moved = drawnAt !== row;   // whole pixels, so the plate stays crisp
+    drawnAt = row;
+    /* Unless the wheel moved, only the strip the rings cross needs redrawing. */
+    const inner = R - rings.length * band, reach = Math.min(inner, Math.max(x, w - x));
+    const from = moved ? 0 : Math.max(0, Math.floor((y - 20) * k)), to = moved ? canvas.height : Math.min(canvas.height, Math.ceil((cy - Math.sqrt(inner ** 2 - reach ** 2) + 20) * k));
+    const shift = row - ABOVE, start = Math.max(from, shift);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = colors.case;
+    c.fillRect(0, from, canvas.width, start - from);
+    c.drawImage(plate, 0, start - shift, canvas.width, to - start, 0, start, canvas.width, to - start);
+    c.setTransform(k, 0, 0, k, 0, 0);
+    const small = new Path2D(), large = new Path2D();
+    c.font = `500 ${w < 640 ? 13.5 : 15}px "Mona Sans", system-ui, sans-serif`;
+    c.textBaseline = "middle";
+    rings.forEach((r, n) => {
+      const ro = R - n * band, turnBy = r.gap / ro;
+      const lastOne = Math.ceil(r.pos + Math.asin(Math.min(1, (w - x + 40) / (ro - band))) / turnBy);
+      const quick = Math.min(.6, (Math.abs(r.vel) * r.gap) / 2600);   // labels soften while they rush past
+      for (let i = Math.floor(r.pos - (x + r.gap) / r.gap); i <= lastOne; i++) {
+        for (let part = 0; part < r.parts; part++) {
+          const a = (i + part / r.parts - r.pos) * turnBy, sin = Math.sin(a), cos = Math.cos(a), to = ro - (part ? 6 : 13);
+          const path = part ? small : large;
+          path.moveTo(x + ro * sin, cy - ro * cos); path.lineTo(x + to * sin, cy - to * cos);
+        }
+        const d = i - r.pos, near = Math.max(0, 1 - Math.abs(d) * 1.6), far = Math.min(1, Math.abs(d * r.gap) / Math.max(w, 700));
+        c.save();
+        c.translate(x, cy); c.rotate(d * turnBy);
+        c.fillStyle = `rgba(255,${225 + 30 * near},${221 + 34 * near},${((.56 + .44 * near) * (1 - far * .55) * (1 - quick)).toFixed(3)})`;
+        c.fillText(r.label(i), 10, -ro + band / 2 + 3);
+        c.restore();
+      }
+    });
+    const fade = c.createLinearGradient(x - w, 0, x + w, 0);
+    for (const [at, alpha] of [[0, .4], [.5, 1], [1, .4]]) fade.addColorStop(at, `rgba(255,220,216,${alpha})`);
+    c.strokeStyle = fade; c.lineWidth = 1;
+    c.globalAlpha = .32; c.stroke(small);
+    c.globalAlpha = .62; c.stroke(large);
+    c.globalAlpha = 1;
+    c.fillStyle = c.strokeStyle = colors.mark;
+    /* The seconds: a small hand that rides the minute ring to the next minute, which then rolls up to the marker. */
+    if (mode === "clock") {
+      const minutes = rings[3], ro = R - 3 * band, a = ((clockNow() / 60000 - minutes.pos) * minutes.gap) / ro, sin = Math.sin(a), cos = Math.cos(a);
+      c.lineWidth = 2;
+      c.beginPath(); c.moveTo(x + ro * sin, cy - ro * cos); c.lineTo(x + (ro - 13) * sin, cy - (ro - 13) * cos); c.stroke();
+    }
+    c.fillRect(x - 1, y - 12, 2, band * rings.length + 24);
+    c.beginPath(); c.arc(x, y - 12, 4, 0, turn); c.fill();
+  }
+
+  /* Fit the space the page leaves for it. A new place on the page is glided to; a new size is taken at once. */
+  function place(glide = true) {
+    const style = getComputedStyle(document.documentElement), gap = $("gap");
+    const size = [canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio || 1, canvas.clientWidth > 900 ? 2 : 3)];
+    band = parseFloat(style.getPropertyValue("--band"));
+    x = gap.offsetLeft;
+    if (size.join() !== [w, tall, k].join()) {
+      if (size[0] !== w) glide = false;
+      [w, tall, k] = size;
+      canvas.width = Math.round(w * k); canvas.height = Math.round(tall * k);
+    }
+    R = 700 + w * 1.05;
+    for (const name of ["case", "face", "mark"]) colors[name] = style.getPropertyValue(`--${name}`).trim();
+    const fits = [w, k, x, band].join();
+    if (fits !== plateFor || plate.height < canvas.height) {
+      plateFor = fits;
+      plate.width = canvas.width; plate.height = Math.max(canvas.height, Math.round(1100 * k));   // room for the tallest view, so it isn't painted again
+      paintPlate();
+    }
+    const inner = R - rings.length * band;
+    /* How far text can run at this depth before it meets the lowest ring. */
+    const clear = (depth) => `${Math.floor(Math.sqrt(inner ** 2 - (inner - depth) ** 2)) - 12}px`;
+    $("field").style.setProperty("--clear", clear(54));
+    $("field").style.setProperty("--clear-words", clear(96));
+    const goal = gap.offsetTop + 34, first = top.goal === null;
+    if (goal !== top.goal) { top.goal = goal; if (first || !glide) { top.pos = goal; top.vel = 0; } }
+    drawnAt = null;
+    /* It arrives already turning. */
+    if (first) goals().forEach((goal, i) => { rings[i].pos = goal - [2, 5, 7, 12][i]; rings[i].vel = 0; });
+    draw();
+    wake();
+  }
+
+  setInterval(() => {
+    if (mode !== "clock" || frame || document.hidden) return;
+    if (goals().some((goal, i) => goal !== rings[i].pos)) aim(); else draw();
+  }, 1000);
+  new ResizeObserver(() => place(true)).observe(canvas);
+  document.fonts?.load('500 15px "Mona Sans"').then(() => { draw(); }, () => {});
+
+  return {
+    place,
+    clock() { mode = "clock"; aim(); },
+    spin() { mode = "spin"; wake(); },
+    point(wall) { if (mode === "point" && moment === wall) return; mode = "point"; moment = wall; aim(); },
+  };
+})();
+
+/* The time now, a day someone is typing, a slow turn while Claude works, or the moment a plan is about. */
+function aimDial() {
+  if (view === "research") { dial.spin(); return; }
+  let wall = view === "home" ? typedMoment(input.value, Date.now(), userTz) : null;
+  if (view === "plan") {
+    const { kind, at, zone, there } = keyMoment(current.plan, Date.now());
+    if (at && kind !== "now") wall = wallTime(at, there ? zone : current.meta.timezone);
+  }
+  if (wall === null) dial.clock(); else dial.point(wall);
+}
+
+/* ---------- saved plans (this browser only) ---------- */
 function loadRecent() {
   try { return list(JSON.parse(localStorage.getItem(RECENT_KEY) || "[]")).map((it) => cleanEntry(it, userTz)).filter(Boolean); } catch { return []; }
 }
 function saveRecent(items) { try { localStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, 8))); } catch {} }
 function savePlan(entry) { saveRecent([entry, ...loadRecent().filter((x) => x.id !== entry.id)]); }
 
+const whenCell = ([day, more]) => h("span", { class: "row-when" }, h("b", {}, day), more);
+
 function renderRecent() {
-  const items = loadRecent();
-  const ul = $("recent-list");
-  ul.replaceChildren(...items.map((it) => h("li", { class: "recent-item" },
-    h("button", { type: "button", class: "recent-open", onclick: () => openPlan(it) },
-      h("span", { class: "recent-title" }, it.plan.title),
-      h("span", { class: "muted small recent-when" }, new Date(it.meta.generatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }))),
-    h("button", { type: "button", class: "recent-remove", "aria-label": `Remove ${it.plan.title}`, onclick: () => { saveRecent(loadRecent().filter((x) => x.id !== it.id)); renderRecent(); } }, "×"),
-  )));
-  $("recent").hidden = items.length === 0;
+  const items = loadRecent(), now = Date.now();
+  $("recent-list").replaceChildren(...items.map((it) => {
+    const { plan, meta } = it, next = nextUp(plan, now), { kind } = keyMoment(plan, now);
+    const when = kind === "now" ? ["Now"] : next ? [shortDay(next.at, meta.timezone), howSoon(next.at, now, meta.timezone)] : [kind === "over" ? "Past" : "No date"];
+    const what = kind === "now" ? plan.steps[keyStepIndex(plan)].title : next?.title;
+    const remove = () => { saveRecent(items.filter((x) => x !== it)); renderRecent(); toast("Plan removed.", () => { saveRecent(items); renderRecent(); }); };
+    return h("li", { class: "plan-item" },
+      h("button", { type: "button", class: "plan-open", onclick: () => openPlan(it) }, whenCell(when),
+        h("span", {}, h("span", { class: "row-title" }, plan.title), what && what !== plan.title ? h("span", { class: "row-note" }, what) : null)),
+      h("button", { type: "button", class: "plan-remove", "aria-label": `Remove ${plan.title}`, onclick: remove }, icon("close", 16)));
+  }));
+  $("recent").hidden = $("plans-btn").hidden = items.length === 0;
 }
 
 /* ---------- making a plan ---------- */
@@ -834,33 +1160,23 @@ const ERRORS = {
   upstream_error: "Claude had a problem finishing the plan. Please try again in a moment.",
 };
 
-function feedRow(cls, iconName, body, active) {
-  return h("li", { class: `${cls}${active ? " active" : ""}` },
-    h("span", { class: "feed-icon" }, icon(iconName, 15)),
-    h("span", { class: "feed-body" }, body),
-    h("span", { class: "feed-state", "aria-hidden": "true" }, active ? h("span", { class: "pulse" }) : icon("check", 15)));
-}
+const feedRow = (...body) => h("li", { class: "active" }, h("span", { class: "beat" }), h("span", {}, body));
 
 let feedRows = null;
 function setResearch(phase, writing) {
-  const feed = $("r-feed");
   if (!feedRows) {
-    feedRows = { search: feedRow("search", "search",
-      lastChange ? ["Checking ", h("b", {}, "what the change affects")]
-        : canSearch ? ["Searching the web for ", h("b", {}, "how it's booked, when it opens"), " and what to have ready"] : ["Working it out from what Claude knows"], true) };
-    feed.replaceChildren(feedRows.search);
+    feedRows = { search: feedRow(lastChange ? "Checking what the change affects"
+      : canSearch ? "Searching the web for how it's booked, when it opens and what to have ready" : "Working it out from what Claude knows") };
+    $("r-feed").replaceChildren(feedRows.search);
   }
   if (writing) {
     if (!feedRows.write) {
-      feedRows.search.classList.remove("active");
-      feedRows.search.querySelector(".feed-state").replaceChildren(icon("check", 15));
-      feedRows.write = feedRow("write", "pen", "Writing your plan", true);
-      feed.append(feedRows.write);
+      feedRows.search.className = "";
+      feedRows.search.firstChild.replaceWith(icon("check", 18));
+      feedRows.write = feedRow("Working out the dates and steps");
+      $("r-feed").append(feedRows.write);
     }
-    const parts = ["Writing your plan"];
-    if (writing.title) parts.push(": ", h("b", {}, writing.title));
-    if (writing.steps) parts.push(h("span", { class: "muted" }, ` · ${writing.steps} step${writing.steps === 1 ? "" : "s"} so far`));
-    feedRows.write.querySelector(".feed-body").replaceChildren(...parts);
+    if (writing.title) feedRows.write.lastChild.replaceChildren(h("b", {}, writing.title), writing.steps ? `, ${count(writing.steps, "step")} so far` : "");
   }
   $("r-phase").textContent = phase;
 }
@@ -877,10 +1193,13 @@ function progressFrom(text) {
   return { title: title.slice(0, 140), steps: (body.match(/"timing"\s*:/g) || []).length };
 }
 
+/* Large digits for a time. While it runs, each digit keeps its own cell so nothing shifts. */
+const digits = (time, running) => time.split("").map((ch) => (ch === ":" ? h("i", {}, ":") : running ? h("span", { class: "digit" }, ch) : ch));
+
 /* Makes a new plan or, given a change, reworks the open one, which stays as it was until the new version is ready. */
 async function makePlan(request, { change = null, fresh = false } = {}) {
   request = request.trim();
-  if (request.length < 3) return;
+  if (request.length < 3) { input.focus(); return; }
   lastPrompt = request;
   lastChange = change;
   await caps;
@@ -888,17 +1207,16 @@ async function makePlan(request, { change = null, fresh = false } = {}) {
   stopRun();
   const controller = new AbortController();
   const started = Date.now();
-  const tick = () => { const s = Math.floor((Date.now() - started) / 1000); $("r-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const tick = () => { const s = Math.floor((Date.now() - started) / 1000); $("r-time").replaceChildren(...digits(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, true)); };
   const timer = setInterval(tick, 1000);
   run = { controller, timer };
   tick();
-  $("r-eyebrow").textContent = change ? "Changing your plan" : "Planning";
-  $("r-prompt").textContent = change ? changeParts(change).join(", ") : request;
+  $("r-prompt").textContent = change ? current.plan.title : request;
+  $("r-change").textContent = change ? `Changing to ${changeParts(change).join(", ")}` : "";
   feedRows = null;
   setResearch(canSearch ? "Researching" : "Thinking", null);
   show("research");
 
-  let writing = false;
   const now = new Date();
   const base = change ? current : null;
   const edit = base && { plan: base.plan, madeAt: base.meta.generatedAt, earlier: base.meta.changes, change };
@@ -910,9 +1228,7 @@ async function makePlan(request, { change = null, fresh = false } = {}) {
       cache: fresh ? false : undefined,
       onText: ({ text }) => {
         const p = progressFrom(text);
-        if (!p) return;
-        if (!writing) writing = true;
-        setResearch("Writing your plan", p);
+        if (p) setResearch("Writing your plan", p);
       },
     });
     if (controller.signal.aborted) return;
@@ -926,6 +1242,7 @@ async function makePlan(request, { change = null, fresh = false } = {}) {
       Object.assign(meta, sortAdded(base, plan, userTz, now.getTime()));
     }
     before = base;
+    if (!base) input.value = "";   // it's kept with the plan now
     const entry = { id: base?.id ?? String(meta.generatedAt), plan, meta };
     savePlan(entry);
     openPlan(entry);
@@ -952,11 +1269,11 @@ function fail(message, canRetry) {
   show("error");
 }
 
-/* Back to where it was asked for, with everything typed still there: the open plan's form, or the home page. */
+/* Back to where it was asked for, with everything entered still there: the open plan's sheet, or the home page. */
 function backToRequest() {
   stopRun();
-  if (lastChange && current) { show("plan"); return; }
-  input.value = lastPrompt; syncButton(); show("home"); input.focus();
+  if (lastChange && current) { show("plan"); sheet.showModal(); return; }
+  input.value = lastPrompt; show("home"); input.focus();
 }
 
 function stopRun() {
@@ -967,17 +1284,11 @@ function stopRun() {
 }
 
 /* ---------- rendering a plan ---------- */
-function eventTime(resolved, tz) {
-  const venue = formatInZone(resolved.start, resolved.event.timezone);
-  const local = formatInZone(resolved.start, tz);
-  return h("span", { class: "event-time" }, icon("clock", 14), h("strong", {}, venue),
-    local !== venue ? h("span", { class: "muted" }, `(${local} for you)`) : null);
-}
-
 function openPlan(entry) {
   current = entry;
   renderPlan(entry);
   show("plan");
+  if (document.hasFocus()) $("plan-title").focus({ preventScroll: true });
 }
 
 function undoChange() {
@@ -988,9 +1299,22 @@ function undoChange() {
   openPlan(entry);
 }
 
-function calendarButton(resolved, options) {
+const outside = { target: "_blank", rel: "noopener noreferrer" };
+const link = (url, text) => (url ? h("a", { href: url, ...outside }, text) : text);
+
+function calendarButton(resolved, options, look) {
   const ev = calendarEvent(resolved, options);
-  return h("a", { class: "btn btn-calendar", href: ev.href, target: "_blank", rel: "noopener noreferrer", onclick: () => rememberAdded(ev) }, icon("calendar"), "Add to Google Calendar");
+  return h("a", { class: `btn ${look}`, href: ev.href, ...outside, onclick: () => rememberAdded(ev) }, icon("calendar", 19), "Add to Google Calendar");
+}
+
+/* A step's calendar button while its time is ahead, and its link. The first of them stands out. */
+function stepButtons(s, tz, [first, second]) {
+  const due = resolveEvent(s.reminder), ahead = due && due.start.getTime() >= Date.now();
+  const buttons = [
+    ahead && calendarButton(due, { tz }, first),
+    s.link_url && h("a", { class: `btn ${ahead ? second : first}`, href: s.link_url, ...outside }, s.link_label || hostname(s.link_url), icon("out", 15)),
+  ].filter(Boolean);
+  return buttons.length ? h("div", { class: "actions" }, buttons) : null;
 }
 
 /* A click is the only sign the page gets that an event may now be in the person's calendar. */
@@ -1004,156 +1328,200 @@ function rememberAdded(ev) {
 function staleNotice({ meta }) {
   const stale = meta.stale.filter((e) => e.start > Date.now());
   if (!stale.length) return null;
-  const day = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: meta.timezone, weekday: "short", month: "short", day: "numeric" }).format(ms);
   const done = () => { meta.stale = []; savePlan(current); notice.remove(); };
-  const notice = h("div", { class: "notice notice-warn" }, icon("calendar", 14), h("div", {},
-    h("p", {}, "Events already in Google Calendar don't update. Delete these if you added them:"),
-    h("ul", {}, stale.map((e) => h("li", {}, `${e.title} (${day(e.start)})`))),
-    h("button", { type: "button", class: "inline-link", onclick: done }, "Done")));
+  const notice = h("div", { class: "notice" }, icon("calendar", 19), h("div", {},
+    h("p", {}, `Events already in Google Calendar don't update. Delete ${stale.length === 1 ? "this one if you added it" : "these if you added them"}:`),
+    h("ul", { class: "dots" }, stale.map((e) => h("li", {}, `${e.title} (${shortDay(e.start, meta.timezone)})`))),
+    h("button", { type: "button", class: "btn-link", onclick: done }, "Done")));
   return notice;
 }
 
-/* The form behind "Change plan". Only what differs from the open plan goes to Claude. */
-function changeForm({ plan, meta }, close) {
-  const wasDay = planDay(plan), wasPeople = plan.party_size ?? 0;
-  const zone = plan.main_event?.timezone ?? meta.timezone;
-  const today = new Date(Date.now() + zoneOffsetMs(new Date(), zone)).toISOString().slice(0, 10);
-  const date = h("input", { type: "date", value: wasDay, min: today, max: "9999-12-31", required: Boolean(wasDay) });
-  const people = h("input", { type: "number", inputmode: "numeric", min: 1, max: 999, value: wasPeople || null, required: Boolean(wasPeople) });
-  const note = h("input", { type: "text", maxlength: 300, placeholder: "e.g. start an hour later" });
-  const update = h("button", { type: "submit", class: "btn btn-primary", disabled: true }, "Update plan");
-  const change = () => ({
-    date: date.value === wasDay ? "" : date.value,
-    people: Number(people.value) === wasPeople ? 0 : Number(people.value),
-    note: note.value.trim(),
-  });
-  const sync = () => { update.disabled = !changeParts(change()).length; };
-  const form = h("form", { class: "change-form", id: "change-form", hidden: true },
-    h("label", {}, "Date", date), h("label", {}, "People", people), h("label", { class: "wide" }, "Anything else?", note),
-    h("div", { class: "actions wide" }, update, h("button", { type: "button", class: "btn btn-ghost", onclick: () => { form.reset(); sync(); close(); } }, "Cancel")));
-  form.addEventListener("input", sync);
-  form.addEventListener("submit", (e) => { e.preventDefault(); makePlan(meta.prompt || plan.title, { change: change() }); });
-  return form;
-}
-
-/* When a step happens, then its calendar button and link on one line. The key step also shows its source. */
-function stepActions(s, tz, { isKey = false, source = null } = {}) {
-  const resolved = resolveEvent(s.reminder);
-  const past = resolved && resolved.start.getTime() < Date.now();
-  const link = s.link_url ? h("a", { class: "btn btn-link", href: s.link_url, target: "_blank", rel: "noopener noreferrer" }, s.link_label || hostname(s.link_url), icon("out")) : null;
-  const button = resolved && !past ? calendarButton(resolved, { tz }) : null;
+/* The moment a plan is about, as large as it matters: its time, "Now", or a few words when there's no time. */
+function keyTime(plan, tz) {
+  const now = Date.now(), { kind, at, zone, there, was, word } = keyMoment(plan, now), day = resolveEvent(plan.main_event);
+  if (kind === "time" || kind === "over") {
+    const shown = there ? zone : tz, [time, half] = clock(at, shown).split(/\s/);
+    const elsewhere = there ? (clock(at, zone) === clock(at, tz) ? "" : zoneName(at, zone)) : venueTime(at, zone, tz);
+    return [
+      h("p", { class: "time" }, digits(time), h("small", {}, ` ${half}`)),
+      h("p", { class: "when" }, shortDay(at, shown), h("span", {}, kind === "over" ? " has passed" : ` ${howSoon(at, now, shown)}`)),
+      elsewhere && h("p", { class: "fine" }, elsewhere),
+    ];
+  }
+  const text = kind === "now" ? "Now" : word;
   return [
-    resolved ? eventTime(resolved, tz) : null,
-    source,
-    past ? h("p", { class: "notice notice-warn" }, icon("alert", 14), "This time has already passed, so act on it now.") : null,
-    button || link ? h("div", { class: "actions" }, button, link) : null,
-    isKey && button && s.reminder.exact_time ? h("p", { class: "key-line" }, `The calendar event starts ${LEAD_MINUTES} minutes early so you're ready.`) : null,
+    h("p", { class: `time ${text.length > 11 ? "long" : "word"}` }, text),
+    was ? h("p", { class: "when" }, `This was due ${shortDay(was, tz)} at ${clock(was, tz)}`)
+      : day && h("p", { class: "when" }, `For ${shortDay(day.start, day.event.timezone)}`, h("span", {}, ` ${howSoon(day.start, now, day.event.timezone)}`)),
   ];
 }
 
-/* Where the key time comes from, next to the time itself. */
-function timingSource(src) {
-  if (!src) return null;
-  return h("p", { class: "key-line" }, src.rule ? `${src.rule}. ` : "", "Source: ",
-    src.url ? h("a", { href: src.url, target: "_blank", rel: "noopener noreferrer" }, src.name) : src.name,
-    src.official ? "" : " (not official)");
+/* One line to scan, with the details behind a tap. */
+function row(key, { when, title, note, isKey, split }, ...body) {
+  const kids = body.filter(Boolean);
+  const line = [when && whenCell(when), h("span", { class: "row-title" }, title, isKey && h("span", { class: "sr-only" }, ", the step above"), note && !split ? h("span", { class: "row-note" }, note) : null), split ? h("span", { class: "row-note" }, note) : null];
+  const props = { class: ["row", isKey && "key", split && "split", when?.[1] && "timed"].filter(Boolean).join(" "), "data-row": key };
+  if (!kids.length) return h("div", props, h("div", { class: "line" }, line));
+  return h("details", props, h("summary", { class: "line" }, line, h("span", { class: "pm", "aria-hidden": "true" })), h("div", { class: "row-body" }, kids));
 }
 
-/* One expandable row: a line to scan, with the details behind a tap. */
-function row(key, { title, note, lead }, ...body) {
-  return h("details", { class: "row", "data-row": key },
-    h("summary", {}, lead,
-      h("span", { class: "row-text" }, h("span", { class: "row-title" }, title), note ? h("span", { class: "row-note" }, note) : null),
-      icon("chevron", 18)),
-    h("div", { class: "row-body" }, ...body));
-}
+const section = (title, ...body) => h("section", { class: "section" }, h("h2", {}, title), h("div", {}, body));
 
 function renderPlan(entry) {
-  const { plan, meta } = entry;
-  const tz = meta.timezone;
-  const [diffLabel, diffTone] = DIFFICULTY[plan.difficulty];
-  const nowMs = Date.now();
-  const main = resolveEvent(plan.main_event);
-  const keyStep = plan.steps[keyStepIndex(plan)];
+  const { plan, meta } = entry, tz = meta.timezone, now = Date.now();
+  const main = resolveEvent(plan.main_event), src = plan.timing_source;
+  const keyIndex = keyStepIndex(plan), keyStep = plan.steps[keyIndex];
+  const isOver = keyMoment(plan, now).kind === "over";
+  const [difficulty, level] = DIFFICULTY[plan.difficulty];
 
-  const copyBtn = h("button", { type: "button", class: "btn btn-ghost" }, icon("copy"), "Copy plan");
-  copyBtn.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(planToText(plan));
-      copyBtn.replaceChildren(icon("check"), "Copied");
-      setTimeout(() => copyBtn.replaceChildren(icon("copy"), "Copy plan"), 2000);
-    } catch { toast("Copying isn't allowed here."); }
-  });
-
-  const checks = row("checks", { title: "What I assumed, and sources", note: `${CONFIDENCE_LABEL[plan.confidence]} confidence, ${count(plan.sources.length, "source")}` },
-    plan.assumptions.length ? h("ul", { class: "list" }, plan.assumptions.map((a) => h("li", {}, a))) : null,
-    plan.sources.length ? h("h3", { class: "row-heading" }, "Sources") : null,
-    plan.sources.length ? h("ul", { class: "sources" }, plan.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" },
-      h("span", { class: "source-host" }, hostname(s.url)), h("span", { class: "source-title" }, s.title || s.url))))) : null,
-    h("p", { class: "muted small" }, `Planned ${new Date(meta.generatedAt).toLocaleString()} for “${meta.prompt}”.${meta.changes.length ? ` Changed to: ${meta.changes.join("; then ")}.` : ""}`));
-
-  const toggleForm = (open) => { form.hidden = !open; changeBtn.setAttribute("aria-expanded", String(open)); };
-  const form = changeForm(entry, () => { toggleForm(false); changeBtn.focus(); });
-  const changeBtn = h("button", { type: "button", class: "btn btn-text", "aria-expanded": "false", "aria-controls": "change-form", onclick: () => toggleForm(form.hidden) }, icon("pen"), "Change plan");
+  const checks = row("checks", { title: "Assumptions and sources", note: `${CONFIDENCE_LABEL[plan.confidence]} confidence, ${count(plan.sources.length, "source")}`, split: true },
+    plan.assumptions.length && h("ul", { class: "dots" }, plan.assumptions.map((a) => h("li", {}, a))),
+    plan.sources.length && h("h3", {}, "Sources"),
+    plan.sources.length && h("ul", { class: "sources" }, plan.sources.map((s) => h("li", {}, h("a", { href: s.url, ...outside }, h("span", {}, s.title || s.url), h("small", {}, hostname(s.url)))))),
+    h("p", {}, `Planned ${new Date(meta.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} for “${meta.prompt}”.${meta.changes.length ? ` Changed to: ${meta.changes.join("; then ")}.` : ""}`));
 
   const warnings = [
     !meta.searched && "Web search wasn't available, so this comes from Claude's memory. Check the official page before you rely on the times.",
     plan.date_note,
     plan.timing_conflict && `Sources disagree. ${plan.timing_conflict}`,
-    meta.searched && keyStep?.reminder && plan.timing_source === null && "I couldn't find a source for this time.",
+    meta.searched && keyStep?.reminder && src === null && "I couldn't find a source for this time.",
   ].filter(Boolean);
   if (!warnings.length && plan.confidence !== "high") warnings.push("Some of this couldn't be fully confirmed.");
-  const extras = [plan.pro_tips.length ? count(plan.pro_tips.length, "tip") : "", plan.backup_options.length ? count(plan.backup_options.length, "backup") : ""].filter(Boolean);
-  const hasFacts = plan.key_facts.length || plan.difficulty_reason || (plan.bottom_line && plan.summary);
+  const seeChecks = () => { checks.open = true; scrollTo(checks); };
 
-  const kids = [
-    h("button", { type: "button", class: "btn btn-text back", onclick: goHome }, icon("back"), "Plan something else"),
-    before ? h("div", { class: "notice notice-info", role: "status" }, icon("check", 14), h("p", {}, "Plan updated. ", h("button", { type: "button", class: "inline-link", onclick: undoChange }, "Undo"))) : null,
-    h("header", { class: "card plan-hero" },
-      h("div", { class: "hero-top" }, h("span", { class: `tag tone-${diffTone}` }, diffLabel), changeBtn),
-      h("h1", { class: "plan-title" }, plan.title),
-      form,
-      h("p", { class: "bottom-line" }, plan.bottom_line || plan.summary),
-      keyStep ? h("div", { class: "key-move" },
-        h("p", { class: "eyebrow" }, "Your key move"),
-        h("h2", { class: "key-title" }, keyStep.title),
-        !keyStep.reminder && keyStep.when_label ? h("p", { class: "muted key-when" }, keyStep.when_label) : null,
-        ...stepActions(keyStep, tz, { isKey: true, source: timingSource(plan.timing_source) })) : null,
-      staleNotice(entry),
-      warnings.length ? h("div", { class: "notice notice-warn" }, icon("alert", 14), h("div", {}, warnings.map((w) => h("p", {}, w)),
-        h("button", { type: "button", class: "inline-link", onclick: () => { checks.open = true; checks.scrollIntoView({ block: "center" }); } }, "See what to double-check"))) : null),
-    plan.steps.length ? h("section", {},
-      h("h2", { class: "section-title" }, "Your steps"),
-      h("ol", { class: "card rows steps-list" }, plan.steps.map((s, i) => {
-        const [label, tone] = TIMING[s.timing];
-        return h("li", {}, row(`step-${i}`, { title: s.title, note: whenText(s) || label, lead: h("span", { class: `step-num tone-${tone}` }, String(i + 1)) },
-          s.detail ? h("p", {}, s.detail) : null, ...stepActions(s, tz)));
-      }))) : null,
-    h("section", {},
-      h("h2", { class: "section-title" }, "More details"),
-      h("div", { class: "card rows" },
-        main ? row("day", { title: "Put the big day on your calendar", note: formatInZone(main.start, main.event.timezone) },
-          h("p", {}, main.event.title),
-          eventTime(main, tz),
-          main.event.location ? h("p", { class: "muted location" }, icon("pin", 14), main.event.location) : null,
-          main.start.getTime() >= nowMs && plan.needs_booking ? h("p", {}, "It's added as “not booked yet”, so rename it once you have the booking.") : null,
-          main.start.getTime() >= nowMs ? h("div", { class: "actions" }, calendarButton(main, bigDayOptions(plan, tz))) : null) : null,
-        hasFacts ? row("facts", { title: "How booking works", note: plan.key_facts.slice(0, 3).map((f) => f.label).join(", ") },
-          plan.bottom_line && plan.summary ? h("p", {}, plan.summary) : null,
-          plan.difficulty_reason ? h("p", { class: "muted" }, plan.difficulty_reason) : null,
-          h("dl", { class: "facts" }, plan.key_facts.map((f) => h("div", {}, h("dt", {}, f.label), h("dd", {}, f.value))))) : null,
-        extras.length ? row("extras", { title: "Tips and backups", note: extras.join(", ") },
-          plan.pro_tips.length ? h("ul", { class: "list" }, plan.pro_tips.map((t) => h("li", {}, t))) : null,
-          plan.backup_options.length ? h("h3", { class: "row-heading" }, "If it doesn't work out") : null,
-          plan.backup_options.length ? h("ul", { class: "list" }, plan.backup_options.map((b) => h("li", {},
-            h("strong", {}, b.url ? h("a", { href: b.url, target: "_blank", rel: "noopener noreferrer" }, b.name) : b.name),
-            b.detail ? ` ${b.detail}` : null))) : null) : null,
-        checks)),
-    h("footer", { class: "plan-foot" },
-      h("div", { class: "actions" }, copyBtn),
-      h("p", { class: "muted small" }, "Booking rules change, so check the official page before the big moment.")),
-  ];
-  views.plan.replaceChildren(...kids.filter(Boolean));
+  const facts = [
+    src?.rule && ["Booking rule", src.rule],
+    src && ["Source", [link(src.url, src.name), src.official ? "" : " (not official)"]],
+    ["Difficulty", [h("span", { class: "gauge", "aria-hidden": "true" }, [1, 2, 3, 4].map((n) => h("i", { class: n <= level ? "on" : null }))), difficulty]],
+  ].filter(Boolean);
+
+  $("plan-top").replaceChildren(...[
+    before && h("p", { class: "updated", role: "status" }, icon("check", 18), "Plan updated.", h("button", { type: "button", class: "btn-link", onclick: undoChange }, "Undo")),
+    h("h1", { class: "title", id: "plan-title", tabindex: -1 }, plan.title),
+    h("p", { class: "lead" }, plan.bottom_line || plan.summary),
+  ].filter(Boolean));
+
+  $("plan-face").replaceChildren(...[
+    keyStep && h("h2", { class: "label" }, isOver ? main.event.title : keyStep.title),
+    ...(keyStep ? keyTime(plan, tz) : []),
+    keyStep && !isOver && stepButtons(keyStep, tz, ["btn-light", "btn-glass"]),
+    keyStep?.reminder?.exact_time && resolveEvent(keyStep.reminder).start.getTime() >= now && h("p", { class: "fine" }, `The calendar event starts ${LEAD_MINUTES} minutes early so you're ready.`),
+    staleNotice(entry),
+    warnings.length && !isOver && h("div", { class: "notice", id: "warnings" }, icon("warning", 19), h("div", {}, warnings.map((text) => h("p", {}, text)),
+      h("button", { type: "button", class: "btn-link", onclick: seeChecks }, "See what to double-check"))),
+    h("dl", { class: "spec" }, facts.map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
+  ].filter(Boolean));
+
+  const steps = plan.steps.map((s, i) => {
+    const due = resolveEvent(s.reminder), there = due && venueTime(due.start, due.event.timezone, tz);
+    return h("li", {}, row(`step-${i}`, { when: due ? [shortDay(due.start, tz), clock(due.start, tz)] : [s.when_label || TIMING[s.timing]], title: s.title, isKey: i === keyIndex },
+      s.detail && h("p", {}, s.detail),
+      there && h("p", {}, `That's ${there}.`),
+      due && due.start.getTime() < now && !isOver && h("p", { class: "icon-line" }, icon("warning", 18), "This time has already passed, so act on it now."),
+      stepButtons(s, tz, ["btn-solid btn-small", "btn-soft btn-small"])));
+  });
+  if (main) {
+    const zone = main.event.timezone, elsewhere = clock(main.start, zone) !== clock(main.start, tz), ahead = main.start.getTime() >= now;
+    steps.push(h("li", {}, row("day", { when: [shortDay(main.start, zone), clock(main.start, zone)], title: main.event.title },
+      elsewhere && h("p", {}, `${clock(main.start, zone)} ${zoneName(main.start, zone)}.`),
+      main.event.location && h("p", { class: "icon-line" }, icon("pin", 18), main.event.location),
+      ahead && plan.needs_booking && h("p", {}, "It's added as “not booked yet”, so rename it once you have the booking."),
+      ahead && h("div", { class: "actions" }, calendarButton(main, bigDayOptions(plan, tz), "btn-solid btn-small")))));
+  }
+
+  const extras = [plan.pro_tips.length && count(plan.pro_tips.length, "tip"), plan.backup_options.length && count(plan.backup_options.length, "backup")].filter(Boolean);
+  const howItWorks = [
+    plan.bottom_line && plan.summary && h("p", {}, plan.summary),
+    plan.difficulty_reason && h("p", {}, plan.difficulty_reason),
+    plan.key_facts.length && h("dl", { class: "facts" }, plan.key_facts.map((f) => h("div", {}, h("dt", {}, f.label), h("dd", {}, f.value)))),
+  ].filter(Boolean);
+
+  const copyLabel = (name, text) => [icon(name, 18), text];
+  const copyBtn = h("button", { type: "button", class: "btn btn-soft btn-small" }, copyLabel("copy", "Copy plan"));
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(planToText(plan));
+      copyBtn.replaceChildren(...copyLabel("check", "Copied"));
+      setTimeout(() => copyBtn.replaceChildren(...copyLabel("copy", "Copy plan")), 2000);
+    } catch { toast("Copying isn't allowed here."); }
+  });
+
+  $("plan-body").replaceChildren(...[
+    steps.length && section("Your steps", h("ol", { class: "rows steps" }, steps)),
+    section("Good to know", h("div", { class: "rows" }, [
+      howItWorks.length && row("facts", { title: "How booking works", note: plan.key_facts.slice(0, 3).map((f) => f.label).join(", "), split: true }, ...howItWorks),
+      extras.length && row("extras", { title: "Tips and backups", note: extras.join(", "), split: true },
+        plan.pro_tips.length && h("ul", { class: "dots" }, plan.pro_tips.map((t) => h("li", {}, t))),
+        plan.backup_options.length && h("h3", {}, "If it doesn't work out"),
+        plan.backup_options.length && h("ul", { class: "dots" }, plan.backup_options.map((b) => h("li", {}, h("strong", {}, link(b.url, b.name)), b.detail ? ` ${b.detail}` : null)))),
+      checks,
+    ].filter(Boolean))),
+    h("footer", { class: "foot" }, h("p", {}, "Booking rules change, so check the official page before the big moment."), copyBtn),
+  ].filter(Boolean));
+}
+
+/* ---------- changing a plan ---------- */
+/* A month of days to pick from. The arrow keys move by day and week, Page Up and Page Down by month. */
+function dayPicker(was, today, onpick) {
+  const root = h("div", { role: "group", "aria-label": "Date" });
+  let picked = was, at = was > today ? was : today;   // at: the day the keyboard is on, which also sets the month shown
+  const go = (day, focus) => { const from = at.slice(0, 7); at = day < today ? today : day; render(at.slice(0, 7).localeCompare(from)); if (focus) root.querySelector(`[data-day="${at}"]`).focus(); };
+  const month = (by) => h("button", { type: "button", class: "round", "aria-label": by < 0 ? "Previous month" : "Next month", disabled: by < 0 && at.slice(0, 7) <= today.slice(0, 7),
+    onclick: () => { go(shiftMonth(at, by)); root.querySelector(`[aria-label="${by < 0 ? "Previous" : "Next"} month"]`).focus(); } }, icon(by < 0 ? "left" : "right", 18));
+  function render(turned) {
+    const [year, m] = at.split("-").map(Number);
+    root.replaceChildren(
+      h("div", { class: "cal-head" }, h("p", { "aria-live": "polite" }, `${MONTHS[m - 1]} ${year}`), month(-1), month(1)),
+      h("div", { class: `cal-grid${turned ? " turn" : ""}`, style: turned ? `--from:${turned * 28}px` : null }, WEEKDAYS.map((name) => h("span", { "aria-hidden": "true" }, name[0])),
+        monthDays(year, m - 1).map((day) => (day ? h("button", {
+          type: "button", class: `cal-day${day === today ? " today" : ""}${day === was ? " was" : ""}`, "data-day": day, disabled: day < today,
+          tabindex: day === at ? 0 : -1, "aria-pressed": String(day === picked), "aria-label": fullDay(day),
+          onclick: () => { picked = day; go(day, true); onpick(day); },
+        }, String(+day.slice(8))) : h("span")))));
+  }
+  root.addEventListener("keydown", (e) => {
+    if (!e.target.dataset.day) return;
+    const day = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key], by = { PageUp: -1, PageDown: 1 }[e.key];
+    if (!day && !by) return;
+    e.preventDefault();
+    go(day ? isoDay(dayOf(at) + day * DAY_MS) : shiftMonth(at, by), true);
+  });
+  render();
+  return root;
+}
+
+/* The sheet behind "Change plan". Only what differs from the open plan goes to Claude. */
+function openSheet() {
+  const { plan, meta } = current;
+  const wasDay = planDay(plan), wasPeople = plan.party_size ?? 0;
+  const today = isoDay(wallTime(Date.now(), plan.main_event?.timezone ?? meta.timezone));
+  let day = wasDay;
+  const people = h("input", { id: "people", type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 3, value: wasPeople || null, placeholder: "–" });
+  const extra = h("input", { class: "input", id: "extra", type: "text", autocomplete: "off", maxlength: 300, placeholder: "Start an hour later" });
+  const update = h("button", { type: "submit", class: "btn btn-solid" }, "Update plan");
+  const change = () => ({
+    date: day === wasDay ? "" : day,
+    people: Number(people.value) === wasPeople ? 0 : Number(people.value),
+    note: extra.value.trim(),
+  });
+  const nudge = (by) => h("button", { type: "button", class: "round", "aria-label": by < 0 ? "Fewer people" : "More people", onclick: () => { people.value = Math.min(999, Math.max(1, Number(people.value) + by)); sync(); } }, icon(by < 0 ? "minus" : "plus", 18));
+  const fewer = nudge(-1), more = nudge(1);
+  const sync = () => {
+    people.value = people.value.replace(/\D/g, "").replace(/^0+/, "");
+    fewer.disabled = people.value < 2;
+    update.disabled = !changeParts(change()).length;
+  };
+  const form = h("form", { id: "change-form" },
+    h("div", { class: "sheet-head" }, h("h2", { id: "sheet-title" }, "Change plan"), h("button", { type: "button", class: "round", "aria-label": "Close", onclick: () => sheet.close() }, icon("close", 18))),
+    dayPicker(wasDay, today, (picked) => { day = picked; sync(); }),
+    h("div", { class: "field-row" }, h("label", { class: "field-name", for: "people" }, "People"), h("div", { class: "stepper" }, fewer, people, more)),
+    h("div", { class: "stack" }, h("label", { class: "field-name", for: "extra" }, "Anything else?"), extra),
+    update);
+  form.addEventListener("input", sync);
+  form.addEventListener("submit", (e) => { e.preventDefault(); if (update.disabled) return; sheet.close(); makePlan(meta.prompt || plan.title, { change: change() }); });
+  sync();
+  sheet.replaceChildren(form);
+  sheet.showModal();
 }
 
 function goHome() {
@@ -1164,18 +1532,25 @@ function goHome() {
 }
 
 /* ---------- events ---------- */
-input.addEventListener("input", syncButton);
+for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon, 17));
+input.addEventListener("input", aimDial);
 input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$("go").disabled) makePlan(input.value); }
 });
 $("composer").addEventListener("submit", (e) => { e.preventDefault(); makePlan(input.value); });
 for (const b of document.querySelectorAll(".example")) {
-  b.addEventListener("click", () => { input.value = b.textContent.trim(); syncButton(); if (available) makePlan(input.value); });
+  const text = b.textContent.trim();
+  b.append(icon("arrow-right", 18));
+  b.addEventListener("click", () => { input.value = text; aimDial(); if (available) makePlan(text); });
 }
 $("stop").addEventListener("click", backToRequest);
 $("retry").addEventListener("click", () => makePlan(lastPrompt, { change: lastChange, fresh: true }));
 $("edit").addEventListener("click", backToRequest);
 $("home-btn").addEventListener("click", goHome);
+$("new-btn").addEventListener("click", goHome);
+$("change-btn").addEventListener("click", openSheet);
+$("plans-btn").addEventListener("click", () => scrollTo($("recent")));
+sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
 
 /* ---------- survive a republish: keep the draft and the open plan ---------- */
 const hot = window.claude?.hot;
@@ -1185,7 +1560,6 @@ function start(data) {
   if (typeof d.draft === "string") input.value = d.draft;
   const restored = cleanEntry(d.current, userTz);
   if (restored) openPlan(restored); else show("home");
-  syncButton();
 }
 if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 }

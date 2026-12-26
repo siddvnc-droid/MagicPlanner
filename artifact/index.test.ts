@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -208,6 +208,76 @@ describe("changing a plan", () => {
   it("keeps the date check's note too", () => {
     const plan = newPlan({ party_size: 4 }, { start_local: "2027-02-20T10:00" });
     expect(page.checkChange(plan, { ...noChange, people: 6 }, forFour()).date_note).toMatch(/^The dates didn't add up: .* You asked for 6 people/);
+  });
+});
+
+describe("what a plan leads with", () => {
+  const at = (iso: string) => new Date(iso).getTime();
+  const lead = (changes: Record<string, unknown> = {}, now = NOW.getTime()) => page.keyMoment(newPlan(changes), now);
+  const doNow = { key_step: 1 };
+
+  it("is the key step's time while that is ahead, then now, then over once the day has passed", () => {
+    expect(lead()).toEqual({ kind: "time", at: new Date("2027-02-18T15:00:00Z"), zone: NY });
+    expect(lead({}, at("2027-02-18T15:00:01Z"))).toEqual({ kind: "now", was: new Date("2027-02-18T15:00:00Z") });
+    expect(lead({}, at("2027-03-21T01:31:00Z")).kind).toBe("over");
+  });
+
+  it("is now for something to do right away, and words when there is no time", () => {
+    expect(lead(doNow)).toEqual({ kind: "now" });
+    const anytime = [{ title: "Pack layers", timing: "anytime", when_label: "The week before", reminder: null }];
+    expect(lead({ steps: anytime, key_step: 1 })).toMatchObject({ kind: "word", word: "The week before" });
+  });
+
+  it("finds the next date for the list of plans", () => {
+    expect(page.nextUp(newPlan(), NOW.getTime())).toEqual({ title: "Book it", at: new Date("2027-02-18T15:00:00Z") });
+    expect(page.nextUp(newPlan(), at("2027-02-19T00:00:00Z")).title).toBe("Dinner at Lumen & Vine");
+    expect(page.nextUp(newPlan(), at("2027-04-01T00:00:00Z"))).toBeNull();
+  });
+
+  it("says how soon in the largest unit that helps", () => {
+    const soon = (iso: string) => page.howSoon(at(iso), NOW.getTime(), NY); // now is 12:00 PM on Dec 26
+    expect(soon("2027-01-15T15:00:00Z")).toBe("in 20 days");
+    expect(soon("2026-12-27T15:00:00Z")).toBe("tomorrow");
+    expect(soon("2026-12-27T04:30:00Z")).toBe("in 12 hours");
+    expect(soon("2026-12-26T17:25:00Z")).toBe("in 25 minutes");
+  });
+
+  it("gives the venue's time only when it reads differently", () => {
+    const opens = new Date("2027-01-15T15:00:00Z");
+    expect(page.venueTime(opens, NY, LA)).toBe("10:00 AM Eastern Time");
+    expect(page.venueTime(opens, NY, NY)).toBe("");
+    expect(page.venueTime(new Date("2027-01-15T05:00:00Z"), NY, LA)).toBe("12:00 AM Eastern Time, Fri, Jan 15");
+  });
+});
+
+describe("the dial and the calendar", () => {
+  const typed = (text: string) => {
+    const wall = page.typedMoment(text, NOW.getTime(), NY);
+    return wall === null ? null : new Date(wall).toISOString().slice(0, 16);
+  };
+
+  it("reads the day being typed, as its next occurrence", () => {
+    expect(typed("Dinner at Carbone for 4 on Valentine's Day")).toBe("2027-02-14T12:00");
+    expect(typed("Omakase for 2 on March 20")).toBe("2027-03-20T12:00");
+    expect(typed("the 3rd of July, 8:30 pm")).toBe("2027-07-03T20:30");
+    expect(typed("New Year's Eve party")).toBe("2026-12-31T12:00");
+    expect(typed("brunch on Saturday")).toBe("2027-01-02T12:00"); // today is a Saturday
+    expect(typed("table tomorrow at 7pm")).toBe("2026-12-27T19:00");
+  });
+
+  it("stays put when no day or time is named", () => {
+    for (const text of ["", "Hike Half Dome this summer", "Tromsø in February for 4", "March 2027", "Feb 31", "a market for 12"]) expect(typed(text)).toBeNull();
+  });
+
+  it("lays out a month from the right weekday", () => {
+    const days = page.monthDays(2027, 1); // February 2027 starts on a Monday
+    expect(days.slice(0, 3)).toEqual([null, "2027-02-01", "2027-02-02"]);
+    expect([days.length, days.at(-1)]).toEqual([29, "2027-02-28"]);
+  });
+
+  it("moves by month, stopping at the end of a shorter one", () => {
+    expect(page.shiftMonth("2027-01-31", 1)).toBe("2027-02-28");
+    expect(page.shiftMonth("2027-01-15", -1)).toBe("2026-12-15");
   });
 });
 

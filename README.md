@@ -61,9 +61,11 @@ The planner tests run the real planner against a local mock of the Anthropic str
 
 `artifact/index.html` is a single-page version of Magic Planner that runs as a Claude artifact. It calls Claude through the artifact's `sample` capability, with web search on, so each plan runs on the viewer's own claude.ai account. It needs no API key, no server and no hosting.
 
+Everything is in that one file. A dial drawn on a canvas shows the time now, turns to a date as you type it, and stops on the moment a plan is about. The font is Mona Sans, from Google Fonts, and the icons are from Phosphor (MIT). The colours are variables at the top of the `<style>` block, apart from the light and shading on the dial, which are set in `paintLight()` and `paintPlate()`. People who turn on reduced motion get no animation.
+
 Current work happens here, so the artifact is ahead of the app:
 
-- "Change plan" reworks the open plan for a new date, number of people or anything else typed, building on the research already done. The old version stays until the new one is ready, and Undo brings it back.
+- "Change plan" opens a calendar and a people counter, then reworks the open plan for a new date, number of people or anything else typed, building on the research already done. The old version stays until the new one is ready, and Undo brings it back.
 - After a change, the plan lists any old events the person added to Google Calendar, because the page can't update those itself.
 - Each plan names the source of its key time, and says so when sources disagree.
 - The page counts back to the release date itself. If Claude's date is off, the reminder goes on the earlier day and the plan says why.
