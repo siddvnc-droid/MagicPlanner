@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Magic Planner</title>
-<meta name="claude:search" content="Magic Planner turns one thing you want to make happen, like a hard-to-book dinner, concert tickets or a park permit, into a short plan. Claude searches the web for when booking opens and where. If you haven't settled on a date, pick up to three from a calendar that shows when booking opens for each day. You get the exact moment to act and a Google Calendar reminder for every date. If you can just turn up, you get places to go, the best time and tips instead. A deep wine-red page built around a large precision dial that turns to the moment that matters.">
+<meta name="claude:search" content="Magic Planner turns one thing you want to make happen, like a hard-to-book dinner, concert tickets or a park permit, into a short plan. Claude searches the web for when booking opens and where. If you haven't settled on a date, pick up to three from a calendar and see when booking opens for each. You get the exact moment to act and a Google Calendar reminder for every date. If you can just turn up, you get places to go, the best time and tips instead. A deep wine-red page built around a large precision dial that turns to the moment that matters.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=block">
@@ -38,6 +38,7 @@ h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
 ol,ul{list-style:none}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
+button,a,summary{touch-action:manipulation}   /* tapping twice quickly is two taps, not a zoom */
 a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:1px}
 svg{flex:none;display:block;fill:currentColor}
 ::selection{background:var(--mark);color:var(--case)}
@@ -61,7 +62,11 @@ svg{flex:none;display:block;fill:currentColor}
 /* the field: what's asked on top, the dial, then what to do */
 .field{--focus:#fff;position:relative;overflow:hidden;background:var(--case);color:var(--on)}
 .field.full{min-height:100svh}
-.dial{position:absolute;inset:0;width:100%;height:100%}
+.dial{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.dial div{position:absolute;inset:0 0 auto;will-change:transform}
+.dial .rings{will-change:opacity;transition:opacity .3s}
+.choosing .rings{opacity:0;transition-duration:.1s}   /* gone before the calendar comes in */
+.dial canvas{position:absolute;left:0;top:0}
 .field>.wrap{position:relative}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:12px;height:76px}
 .brand{min-height:44px;padding:0;border:0;background:none;text-align:left;font-size:17px;font-weight:600;line-height:1.15;font-stretch:112%;letter-spacing:-.015em}
@@ -72,6 +77,7 @@ svg{flex:none;display:block;fill:currentColor}
 .title{max-width:18em;font-size:clamp(31px,5.6vw,48px);font-weight:450;font-stretch:112%;line-height:1.06;letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;padding-bottom:.08em}
 .lead{max-width:33em;margin-top:clamp(12px,1.8vw,18px);color:var(--on-2);font-size:clamp(17px,2.2vw,20px);line-height:1.45;text-wrap:pretty}
 .gap{height:calc(var(--band)*4 + 94px)}
+.choosing .gap{height:clamp(36px,5vw,52px)}
 .face{padding-bottom:clamp(32px,5vw,56px);animation:enter .6s .08s var(--ease) both}
 @keyframes enter{from{opacity:0;translate:0 10px}}
 .label{max-width:min(24em,var(--clear,100%));font-size:clamp(17px,2.2vw,20px);font-weight:550;line-height:1.3;letter-spacing:-.01em;text-wrap:balance}
@@ -206,56 +212,70 @@ summary::-webkit-details-marker{display:none}
 .sheet-head h2{font-size:24px;font-weight:500;font-stretch:112%;letter-spacing:-.025em}
 .round{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:var(--tint)}
 .round:disabled{opacity:.35;cursor:default}
+.round,.cal-day,.slot-off,.option{-webkit-tap-highlight-color:transparent}
+.round:active:enabled{background:var(--line)}
 .cal-head{display:flex;align-items:center;gap:8px}
 .cal-head p{flex:1;font-size:17px;font-weight:550;letter-spacing:-.01em}
-.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-content:start;margin-top:12px;text-align:center}
-/* room for six weeks where it fits, so the arrows stay put from month to month */
-@media(min-height:764px),(max-width:560px) and (min-height:724px){.cal-grid{min-height:297px}}
-.cal-grid.turn{animation:turn .3s var(--ease)}
-@keyframes turn{from{opacity:0;translate:var(--from) 0}}
-.cal-grid>span{padding:6px 0;color:var(--ink-2);font-size:14px}
-.cal-day{position:relative;height:44px;padding:0;border:0;border-radius:12px;background:none;font-size:16px;font-weight:500;font-variant-numeric:proportional-nums}
-.cal-day:disabled{color:var(--ink-2);opacity:.38;font-weight:400;cursor:default}
-.cal-grid:not(.marked) .today::after{content:"";position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--mark)}
+.cal{-webkit-user-select:none;user-select:none}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;align-content:start;margin-top:10px;text-align:center;touch-action:pan-y}
+/* room for six weeks where it fits, so nothing moves from month to month */
+@media(min-height:764px),(max-width:560px) and (min-height:724px){.cal-grid{min-height:309px}}
+.cal-grid>span{height:31px;padding-top:5px;color:var(--ink-2);font-size:14px}
+.cal-day{position:relative;justify-self:center;width:100%;max-width:52px;height:44px;padding:0;border:0;border-radius:12px;background:none;font-size:16px;font-weight:500;line-height:1;font-variant-numeric:proportional-nums}
+.cal-day:disabled,.cal-day[aria-disabled=true]{color:var(--ink-2);opacity:.38;font-weight:400;cursor:default}
+.cal-day:active:enabled:not([aria-disabled=true]){background:var(--tint)}
 .cal-day.was[aria-pressed=false]{box-shadow:inset 0 0 0 1px var(--ink-2)}
-.cal-day[aria-pressed=true]{background:var(--solid);color:var(--on-solid);font-weight:600}
-/* choosing days: when booking opens is under each day, and its place in the order on the corner. The label says both, so they're only drawn. */
+.cal-day[aria-pressed=true]{background:var(--solid)!important;color:var(--on-solid);font-weight:600}
+.cal-day::after{position:absolute;left:0;right:0;bottom:7px;margin:auto;width:5px;height:5px;border-radius:50%}
+.sheet .today::after{content:"";background:var(--mark)}
+/* choosing days: a dot where booking is open, a line through what has probably gone, and a picked day's place in the order. The label says it all, so they're only drawn. */
+.picker .cal-grid{min-height:331px}
+.picker .cal-day{height:48px;padding-bottom:12px}
+.picker .today{box-shadow:inset 0 0 0 1px var(--line)}
+.cal-day[data-mark=open]::after{content:"";bottom:10px;background:var(--link)}
+.cal-day[data-mark=late][aria-pressed=false]{color:var(--ink-2);font-weight:400;text-decoration:line-through}
+.cal-day[data-place]::after{content:attr(data-place);bottom:7px;width:auto;height:auto;background:none;font-size:13px;font-weight:500;letter-spacing:0}
+.cal-key{display:flex;flex-wrap:wrap;gap:2px 20px;min-height:22px;margin-top:8px;padding-inline:8px;color:var(--ink-2);font-size:15px;line-height:1.45}
+.cal-key i{display:inline-block;width:6px;height:6px;margin-right:9px;border-radius:50%;background:var(--link);vertical-align:.12em}
 .cal-note{color:var(--ink-2);font-size:15px;line-height:1.4;text-wrap:pretty}
-.cal-grid.marked{min-height:0;gap:2px}
-.marked .cal-day{display:grid;align-content:center;justify-items:center;height:56px;line-height:1.25}
-.cal-day[aria-disabled=true]{color:var(--ink-2);opacity:.38;font-weight:400;cursor:default}
-.cal-day[data-mark]::after{content:attr(data-mark);color:var(--ink-2);font-size:13px;font-weight:400;font-stretch:84%;letter-spacing:-.01em;white-space:nowrap}
-.cal-day.good::after{color:var(--link);font-weight:600}
-.cal-day[aria-pressed=true]::after{color:inherit}
-.marked .today{box-shadow:inset 0 0 0 1px var(--line)}
-.rank,.cal-day[data-rank]::before{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--mark);color:var(--case);font-size:14px;font-weight:650;line-height:1}
-.cal-day[data-rank]::before{content:attr(data-rank);position:absolute;top:-5px;right:0;width:20px;height:20px;font-size:13px}
+.rank{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--mark);color:var(--case);font-size:14px;font-weight:650;line-height:1}
 .ask{margin-top:4px;color:var(--on-2);font-size:17px}
-.picker{display:grid;gap:16px;margin-top:20px;padding:16px 12px 12px}
+.picker{display:grid;gap:14px;margin-top:18px;padding:14px 12px 12px}
 .picker .cal-head{padding-left:8px}
-.picker .cal-head p{font-size:20px;font-weight:500;letter-spacing:-.02em}
-.picker .cal-note{padding:2px 8px 0}
+.picker .cal-head p{font-size:min(20px,5.4vw);font-weight:500;letter-spacing:-.02em}
+.picker .cal-note{padding:4px 8px 0}
 .picker-side{display:grid;gap:12px}
 .picker .btn{width:100%}
-.slot{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;padding:7px 0 7px 8px;min-height:58px;line-height:1.35}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.slot{position:relative;display:grid;grid-template-rows:25px auto 1fr;min-height:78px;padding:8px;border-radius:12px;background:var(--tint);line-height:1.3}
+.slot.empty{background:none;color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line)}
+.place{color:var(--ink-2);font-size:14px}
 .slot b,.option b{font-weight:600}
-.slot small,.option small{display:block;color:var(--ink-2);font-size:15px}
-.slot.empty{display:none}
-.slot-off{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:none;color:var(--ink-2)}
+.slot b{font-size:15px;letter-spacing:-.01em}
+.slot small{color:var(--ink-2);font-size:13px;letter-spacing:-.005em}
+.slot .wide{display:none}
+@media(max-width:389px){.slot{min-height:95px}.slot .weekday{display:none}}   /* room for two lines below a shorter date */
+.slot-off{position:absolute;top:-2px;right:-2px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:none;color:var(--ink-2)}
+.slot-off svg{translate:4px -4px}
+.option small{display:block;color:var(--ink-2);font-size:15px}
 .options{display:grid;gap:2px}
 .option{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:0 14px;width:100%;min-height:56px;padding:6px 8px;border:0;border-radius:12px;background:none;text-align:left;line-height:1.35}
-.option[aria-pressed=true]{background:var(--tint)}
-.option[aria-pressed=false] .rank,.slot.empty .rank{background:none;color:var(--ink-2);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink-2) 70%,transparent)}
-@media(min-width:700px){
+.option[aria-pressed=true],.option:active{background:var(--tint)}
+.option[aria-pressed=false] .rank{background:none;color:var(--ink-2);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink-2) 70%,transparent)}
+@media(min-width:680px){
   .picker{padding:22px;gap:20px}
   .options{grid-auto-flow:column;grid-template-rows:repeat(var(--rows),auto);grid-auto-columns:minmax(0,1fr);gap:2px 14px}
+  .picker.split{grid-template-columns:minmax(0,1fr) 236px;gap:28px}
+  .picker-side{grid-template-rows:1fr auto}
+  .slots{grid-template:repeat(3,1fr)/none;gap:8px}
+  .slot{grid-template-rows:auto auto auto;align-content:center;padding:10px 16px}
+  .slot b{margin-top:3px;font-size:17px}
+  .slot small{font-size:15px}
+  .slot .wide{display:inline}
+  .slot-off{top:2px;right:2px}
+  .slot-off svg{translate:0}
 }
-@media(min-width:840px){
-  .picker.split{grid-template-columns:minmax(0,1fr) 296px;gap:26px}
-  .picker-side{grid-template-rows:1fr auto;padding-top:4px}
-  .slots{align-content:start}
-  .slot.empty{display:grid;color:var(--ink-2)}
-}
+@media(min-width:840px){.picker.split{grid-template-columns:minmax(0,1fr) 288px;gap:32px}}
 .advice{max-width:36em;margin-top:18px;font-size:17px;line-height:1.45;text-wrap:pretty}
 .field-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:20px;border-top:1px solid var(--line)}
 .field-name{font-weight:550}
@@ -274,7 +294,7 @@ summary::-webkit-details-marker{display:none}
   .face>.actions .btn{flex:1 1 auto}
   .btn-square{flex:none;width:44px;padding:0}
 }
-@media(max-width:350px){#change-btn svg{display:none}}
+@media(max-width:374px){#change-btn svg{display:none}}
 /* a phone on its side: less headline, so the whole dial is on the first screen */
 @media(max-height:500px) and (min-width:640px){
   :root{--band:34px}
@@ -284,7 +304,8 @@ summary::-webkit-details-marker{display:none}
   .title{font-size:36px}
 }
 
-.toast{position:fixed;display:flex;gap:12px;inset:auto 16px 24px;width:fit-content;margin-inline:auto;padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--ground);box-shadow:0 12px 40px rgb(20 0 6/.3);animation:enter .3s var(--ease)}
+.toast{position:fixed;display:flex;gap:12px;inset:auto 16px 24px;width:fit-content;margin-inline:auto;padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--ground);box-shadow:0 12px 40px rgb(20 0 6/.3);pointer-events:none;animation:enter .3s var(--ease)}
+.toast button{pointer-events:auto}   /* only its button is in the way of what's under it */
 /* only where there is a pointer to hover with */
 @media(hover:hover){
   .btn-light:hover{background:#ffe9e6}
@@ -297,7 +318,7 @@ summary::-webkit-details-marker{display:none}
   .plan-remove:hover{color:var(--warn)}
   .example:hover svg{translate:4px 0;color:var(--link)}
   .round:hover:not(:disabled){background:var(--line)}
-  .cal-day:hover:not(:disabled,[aria-disabled=true],[aria-pressed=true]),.option:hover,.slot-off:hover{background:var(--tint)}
+  .cal-day:hover:enabled:not([aria-disabled=true]),.option:hover,.slot-off:hover{background:var(--tint)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,*::backdrop,.row::details-content{animation:none!important;transition:none!important}}
 </style>
@@ -305,7 +326,7 @@ summary::-webkit-details-marker{display:none}
 <body>
 <main>
   <div class="field" id="field">
-    <canvas class="dial" id="dial" aria-hidden="true"></canvas>
+    <div class="dial" id="dial" aria-hidden="true"></div>
 
     <nav class="wrap nav" aria-label="Main">
       <button type="button" class="brand" id="home-btn">Magic Planner</button>
@@ -534,7 +555,7 @@ const LASTS = {
 const DEMANDS = [...Object.keys(LASTS), "lottery", "unknown"];
 const OPEN_RULES = ["days_ahead", "months_ahead", "monthly", "weekly", "once", "open_now", "unknown"];
 const MAX_PICKS = 3;
-const RANKS = ["First choice", "Second choice", "Third choice"];
+const RANKS = ["First choice", "Second choice", "Third choice"], PLACES = ["1st", "2nd", "3rd"];
 const TIMING = { now: "Now", scheduled: "Scheduled", day_of: "On the day", anytime: "Before the day" };
 const CONFIDENCE_LABEL = { high: "High", medium: "Medium", low: "Low" };
 
@@ -1035,9 +1056,9 @@ const pickEvents = ({ dates, picks, party_size }) => picks.map((start) => {
 });
 
 /* Booking, in words that suit what's being booked: what to do, and how to say when it can be done. */
-const bookingWords = ({ demand, category }) => (demand?.lasts === "lottery" ? { act: "Apply", opens: "The lottery opens", open: "The lottery is open", when: "the lottery opens" }
-  : category === "tickets" ? { act: "Get tickets", opens: "Tickets go on sale", open: "Tickets are on sale", when: "tickets go on sale" }
-  : { act: "Book", opens: "Booking opens", open: "Booking is open", when: "booking opens" });
+const bookingWords = ({ demand, category }) => (demand?.lasts === "lottery" ? { act: "Apply", opens: "The lottery opens", open: "The lottery is open", when: "the lottery opens", now: "Open now", gone: "Likely closed" }
+  : category === "tickets" ? { act: "Get tickets", opens: "Tickets go on sale", open: "Tickets are on sale", when: "tickets go on sale", now: "On sale now", gone: "Likely sold out" }
+  : { act: "Book", opens: "Booking opens", open: "Booking is open", when: "booking opens", now: "Bookable now", gone: "Likely full" });
 
 /* Picks that open together, soonest first. The ones with nothing to wait for come first of all. */
 function openingGroups(plan, ranks, now) {
@@ -1332,6 +1353,7 @@ function show(name) {
   view = name;
   for (const el of document.querySelectorAll("[data-view]")) el.hidden = el.dataset.view !== name;
   $("field").classList.toggle("full", name === "research" || name === "error");
+  $("field").classList.toggle("choosing", name === "plan" && picking);
   if (name === "home") renderRecent();
   window.scrollTo({ top: 0 });
   dial.place();
@@ -1355,9 +1377,16 @@ function toast(text, undo) {
  * endless tape bent around one large wheel, and its position is a plain number:
  * the months, days, hours or minutes on the clock since 1970. It's a picture of
  * times the page also gives as text, so screen readers skip it.
+ *
+ * It's painted in layers, all measured from the top of the wheel. The wheel and the beds of its rings
+ * are painted once for each width, and only the labels and ticks are drawn again as they move. The
+ * whole of it is slid into place, so the page under it can grow without anything being repainted.
+ *
+ * While someone chooses days, the rings fade out and nothing moves behind the calendar.
  */
 const dial = (() => {
-  const canvas = $("dial"), c = canvas.getContext("2d"), plate = document.createElement("canvas"), p = plate.getContext("2d");
+  const box = $("dial"), layer = (on) => on.appendChild(h("canvas")).getContext("2d");
+  const wheel = box.appendChild(h("div")), glow = layer(wheel), edge = layer(wheel), ringed = wheel.appendChild(h("div", { class: "rings" })), beds = layer(ringed), c = layer(ringed);
   const mod = (a, n) => ((a % n) + n) % n;
   const turn = Math.PI * 2;
   /* gap: pixels between labels. parts: ticks per label. reach: most labels to turn past. pace: how briskly it settles. drift: labels a second while searching. */
@@ -1368,9 +1397,9 @@ const dial = (() => {
     { gap: 68, parts: 6, reach: 30, pace: 3.8, drift: -1.7, at: (t) => Math.floor(t / 60000), label: (i) => `:${String(mod(i, 60)).padStart(2, "0")}` },
   ];
   const top = { pos: 0, vel: 0, goal: null };   // where the outer edge meets the marker
-  const ABOVE = 4;   // rows of case above the wheel in the plate, in device pixels
-  let mode = "clock", moment = 0, frame = 0, last = 0, drawnAt = null, plateFor = "";
-  let w = 0, tall = 0, k = 1, x = 0, band = 0, R = 0, colors = {};
+  const ABOVE = 20;   // room over the wheel for the marker
+  let mode = "clock", moment = 0, frame = 0, last = 0;
+  let w = 0, k = 1, x = 0, band = 0, R = 0, strip = 0, deep = 0, colors = {};
 
   /* The clock moves once a second, or once a minute with reduced motion. */
   const clockNow = () => { const beat = calm.matches ? 60000 : 1000; return Math.floor(wallTime(Date.now(), userTz) / beat) * beat; };
@@ -1415,50 +1444,53 @@ const dial = (() => {
     wake();
   }
 
-  /* Light on brushed metal: two soft beams and a fine grain, all from the wheel's centre. */
-  function paintLight(cy) {
-    const from = -.35, span = 1.5, light = p.createConicGradient(from - Math.PI / 2, x, cy), stops = 240;
+  /* Sizes a layer, and sets it to be drawn in the page's pixels from the top of the wheel. */
+  function fit(ctx, height, scale) {
+    const { canvas } = ctx;
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(height * scale);
+    canvas.style.width = `${w}px`; canvas.style.height = `${height}px`;
+    ctx.setTransform(scale, 0, 0, scale, 0, ABOVE * scale);
+  }
+
+  /* The wheel's face, with light on brushed metal: two soft beams and a fine grain, all from its centre. It's soft, so half size is plenty. */
+  function paintGlow(height) {
+    fit(glow, deep = height, .5);
+    glow.beginPath(); glow.arc(x, R, R, 0, turn); glow.fillStyle = colors.face; glow.fill();
+    if (!glow.createConicGradient) return;
+    const from = -.35, span = 1.5, light = glow.createConicGradient(from - Math.PI / 2, x, R), stops = 240;
     let seed = 7;
     for (let i = 0; i <= stops; i++) {
       const a = from + (i / stops) * span;
       seed = (seed * 16807) % 2147483647;
-      const glow = .2 * Math.exp(-(((a - .2) / .17) ** 2)) + .08 * Math.exp(-(((a + .12) / .07) ** 2)) + .014 * (seed / 2147483647);
-      light.addColorStop((i / stops) * (span / turn), `rgba(255,74,92,${glow.toFixed(4)})`);
+      const shine = .2 * Math.exp(-(((a - .2) / .17) ** 2)) + .08 * Math.exp(-(((a + .12) / .07) ** 2)) + .014 * (seed / 2147483647);
+      light.addColorStop((i / stops) * (span / turn), `rgba(255,74,92,${shine.toFixed(4)})`);
     }
     light.addColorStop(span / turn + .001, "rgba(255,74,92,0)");
-    p.fillStyle = light; p.fill();
+    glow.fillStyle = light; glow.fill();
   }
 
-  /* The parts that don't turn: case, brushed face and the four ring beds. Painted once for each size, then slid to wherever the wheel is. */
-  function paintPlate() {
-    const cy = ABOVE / k + R;
-    p.setTransform(k, 0, 0, k, 0, 0);
-    p.fillStyle = colors.case;
-    p.fillRect(0, 0, w, plate.height / k);
-    p.beginPath(); p.arc(x, cy, R, 0, turn); p.fillStyle = colors.face; p.fill();
-    if (p.createConicGradient) paintLight(cy);
-    p.lineWidth = 1;
+  /* What stays put: the case around the wheel, and a bed for each ring with a line between them. */
+  function paintBeds() {
+    fit(edge, strip, k);
+    edge.beginPath(); edge.rect(0, -ABOVE, w, strip); edge.moveTo(x + R, R); edge.arc(x, R, R, 0, turn);
+    edge.fillStyle = colors.case; edge.fill("evenodd");
+    fit(beds, strip, k);
     rings.forEach((_, n) => {
       const ro = R - n * band;
-      p.beginPath(); p.arc(x, cy, ro, 0, turn); p.arc(x, cy, ro - band, 0, turn, true);
-      p.fillStyle = n % 2 ? "rgba(34,0,9,.2)" : "rgba(34,0,9,.36)"; p.fill();
+      beds.beginPath(); beds.arc(x, R, ro, 0, turn); beds.arc(x, R, ro - band, 0, turn, true);
+      beds.fillStyle = n % 2 ? "rgba(34,0,9,.2)" : "rgba(34,0,9,.36)"; beds.fill();
     });
-    for (let n = 0; n <= rings.length; n++) { p.beginPath(); p.arc(x, cy, R - n * band, 0, turn); p.strokeStyle = "rgba(255,214,210,.2)"; p.stroke(); }
+    for (let n = 0; n <= rings.length; n++) {
+      const on = n ? beds : edge;
+      on.beginPath(); on.arc(x, R, R - n * band, 0, turn); on.lineWidth = 1; on.strokeStyle = "rgba(255,214,210,.2)"; on.stroke();
+    }
   }
 
   function draw() {
     if (!w) return;
-    const row = Math.round(top.pos * k), y = row / k, cy = y + R, moved = drawnAt !== row;   // whole pixels, so the plate stays crisp
-    drawnAt = row;
-    /* Unless the wheel moved, only the strip the rings cross needs redrawing. */
-    const inner = R - rings.length * band, reach = Math.min(inner, Math.max(x, w - x));
-    const from = moved ? 0 : Math.max(0, Math.floor((y - 20) * k)), to = moved ? canvas.height : Math.min(canvas.height, Math.ceil((cy - Math.sqrt(inner ** 2 - reach ** 2) + 20) * k));
-    const shift = row - ABOVE, start = Math.max(from, shift);
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = colors.case;
-    c.fillRect(0, from, canvas.width, start - from);
-    c.drawImage(plate, 0, start - shift, canvas.width, to - start, 0, start, canvas.width, to - start);
-    c.setTransform(k, 0, 0, k, 0, 0);
+    const cy = R;
+    wheel.style.transform = `translateY(${Math.round(top.pos * k) / k - ABOVE}px)`;   // whole pixels, so it stays crisp
+    c.clearRect(-1, -ABOVE - 1, w + 2, strip + 2);
     const small = new Path2D(), large = new Path2D();
     c.font = `500 ${w < 640 ? 13.5 : 15}px "Mona Sans", system-ui, sans-serif`;
     c.textBaseline = "middle";
@@ -1493,37 +1525,34 @@ const dial = (() => {
       c.lineWidth = 2;
       c.beginPath(); c.moveTo(x + ro * sin, cy - ro * cos); c.lineTo(x + (ro - 13) * sin, cy - (ro - 13) * cos); c.stroke();
     }
-    c.fillRect(x - 1, y - 12, 2, band * rings.length + 24);
-    c.beginPath(); c.arc(x, y - 12, 4, 0, turn); c.fill();
+    c.fillRect(x - 1, -12, 2, band * rings.length + 24);
+    c.beginPath(); c.arc(x, -12, 4, 0, turn); c.fill();
   }
 
-  /* Fit the space the page leaves for it. A new place on the page is glided to; a new size is taken at once. */
+  /* Fit the space the page leaves for it. A new place on the page is glided to; a new width is taken at once. */
   function place(glide = true) {
-    const style = getComputedStyle(document.documentElement), gap = $("gap");
-    const size = [canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio || 1, canvas.clientWidth > 900 ? 2 : 3)];
-    band = parseFloat(style.getPropertyValue("--band"));
-    x = gap.offsetLeft;
-    if (size.join() !== [w, tall, k].join()) {
-      if (size[0] !== w) glide = false;
-      [w, tall, k] = size;
-      canvas.width = Math.round(w * k); canvas.height = Math.round(tall * k);
+    const style = getComputedStyle(document.documentElement), gap = $("gap"), wide = box.clientWidth, tall = box.clientHeight;
+    if (!wide) return;
+    const size = [wide, Math.min(devicePixelRatio || 1, wide > 900 ? 2 : 3), gap.offsetLeft, parseFloat(style.getPropertyValue("--band"))];
+    const resized = size.join() !== [w, k, x, band].join();
+    if (resized) {
+      if (wide !== w) glide = false;
+      [w, k, x, band] = size;
+      R = 700 + w * 1.05;
+      for (const name of ["case", "face", "mark"]) colors[name] = style.getPropertyValue(`--${name}`).trim();
+      const inner = R - rings.length * band, sag = (reach) => R - Math.sqrt(inner ** 2 - Math.min(inner, reach) ** 2);
+      strip = Math.ceil(sag(Math.max(x, w - x))) + ABOVE + 20;
+      paintBeds();
+      fit(c, strip, k);
+      /* How far text can run at this depth before it meets the lowest ring. */
+      const clear = (depth) => `${Math.floor(Math.sqrt(inner ** 2 - (inner - depth) ** 2)) - 12}px`;
+      $("field").style.setProperty("--clear", clear(54));
+      $("field").style.setProperty("--clear-words", clear(96));
     }
-    R = 700 + w * 1.05;
-    for (const name of ["case", "face", "mark"]) colors[name] = style.getPropertyValue(`--${name}`).trim();
-    const fits = [w, k, x, band].join();
-    if (fits !== plateFor || plate.height < canvas.height) {
-      plateFor = fits;
-      plate.width = canvas.width; plate.height = Math.max(canvas.height, Math.round(1100 * k));   // room for the tallest view, so it isn't painted again
-      paintPlate();
-    }
-    const inner = R - rings.length * band;
-    /* How far text can run at this depth before it meets the lowest ring. */
-    const clear = (depth) => `${Math.floor(Math.sqrt(inner ** 2 - (inner - depth) ** 2)) - 12}px`;
-    $("field").style.setProperty("--clear", clear(54));
-    $("field").style.setProperty("--clear-words", clear(96));
-    const goal = gap.offsetTop + 34, first = top.goal === null;
+    if (resized || tall > deep) paintGlow(Math.max(2400, tall + 600));
+    const goal = gap.offsetTop + Math.min(34, gap.offsetHeight / 5), first = top.goal === null;
+    if (!resized && goal === top.goal) return;
     if (goal !== top.goal) { top.goal = goal; if (first || !glide) { top.pos = goal; top.vel = 0; } }
-    drawnAt = null;
     /* It arrives already turning. */
     if (first) goals().forEach((goal, i) => { rings[i].pos = goal - [2, 5, 7, 12][i]; rings[i].vel = 0; });
     draw();
@@ -1534,12 +1563,13 @@ const dial = (() => {
     if (mode !== "clock" || frame || document.hidden) return;
     if (goals().some((goal, i) => goal !== rings[i].pos)) aim(); else draw();
   }, 1000);
-  new ResizeObserver(() => place(true)).observe(canvas);
+  new ResizeObserver(() => place(true)).observe(box);
   document.fonts?.load('500 15px "Mona Sans"').then(() => { draw(); }, () => {});
 
   return {
     place,
     clock() { mode = "clock"; aim(); },
+    rest() { mode = "rest"; aim(); },
     spin() { mode = "spin"; wake(); },
     point(wall) { if (mode === "point" && moment === wall) return; mode = "point"; moment = wall; aim(); },
   };
@@ -1548,8 +1578,9 @@ const dial = (() => {
 /* The time now, a day someone is typing, a slow turn while Claude works, or the moment a plan is about. */
 function aimDial() {
   if (view === "research") { dial.spin(); return; }
+  if (view === "plan" && picking) { dial.rest(); return; }
   let wall = view === "home" ? typedMoment(input.value, Date.now(), userTz) : null;
-  if (view === "plan" && !picking) {
+  if (view === "plan") {
     const now = Date.now(), { kind, at, zone, there } = keyMoment(withPicks(current.plan, now), now);
     if (at && kind !== "now") wall = wallTime(at, there ? zone : current.meta.timezone);
   }
@@ -1949,48 +1980,64 @@ function renderPlan(entry) {
 
 /* ---------- choosing days ---------- */
 /*
- * A month of days to pick from. The arrow keys move by day and week, Page Up and Page Down by month.
- * rank(day) is where a day comes among those picked, or 0. about(days) says what to show for a month:
- * a note, and a mark under each day, with "off" for a day that can't be picked.
+ * A month of days to pick from. The arrow keys move by day and week, Page Up and Page Down by month, and
+ * a swipe turns the month. The same 31 buttons serve every month and only what differs is changed, so
+ * nothing flickers, moves or loses its focus as days are tapped.
+ * rank(day) is where a day comes among those picked, or 0. about(day), where days differ, says how: a
+ * mark ("open" or "late"), what to call it, and "off" for one that can't be picked.
  */
-function dayPicker({ today, first = today, last = "9999-12-31", at, was, rank, about, onpick }) {
-  const root = h("div", { role: "group", "aria-label": "Date" });
+function dayPicker({ today, first = today, last = "9999-12-31", at, was = null, rank, about, onpick }) {
   const within = (day) => (day < first ? first : day > last ? last : day);
-  const go = (day, focus) => { const from = at.slice(0, 7); at = within(day); render(at.slice(0, 7).localeCompare(from)); if (focus) root.querySelector(`[data-day="${at}"]`).focus(); };
-  const turn = (by) => {
-    const name = by < 0 ? "Previous month" : "Next month", isEnd = by < 0 ? at.slice(0, 7) <= first.slice(0, 7) : at.slice(0, 7) >= last.slice(0, 7);
-    return h("button", { type: "button", class: "round", "aria-label": name, disabled: isEnd, onclick: () => {
-      go(shiftMonth(at, by));
-      root.querySelector(`[aria-label="${name}"]:enabled, .cal-day[tabindex="0"]`).focus();
-    } }, icon(by < 0 ? "left" : "right", 18));
-  };
-  function render(turned) {
-    const [year, month] = at.split("-").map(Number), days = monthDays(year, month - 1);
-    const { note, marks } = about?.(days.filter((day) => day >= first && day <= last)) ?? {};
-    const cell = (day) => {
-      const place = rank(day), { text, says, off, good } = marks?.[day] ?? {};
-      return h("button", {
-        type: "button", class: `cal-day${day === today ? " today" : ""}${day === was ? " was" : ""}${good ? " good" : ""}`, "data-day": day, "data-mark": text || null, "data-rank": marks && place || null, disabled: day < first || day > last, "aria-disabled": off && "true",
-        tabindex: day === at ? 0 : -1, "aria-pressed": String(place > 0), "aria-label": [fullDay(day), says, marks && RANKS[place - 1]?.toLowerCase()].filter(Boolean).join(", "),
-        onclick: () => { if (!off) onpick(day); go(day, true); },
-      }, String(+day.slice(8)));
-    };
-    root.replaceChildren(...[
-      h("div", { class: "cal-head" }, h("p", { "aria-live": "polite" }, `${MONTHS[month - 1]} ${year}`), turn(-1), turn(1)),
-      note && h("p", { class: "cal-note" }, note),
-      h("div", { class: `cal-grid${marks ? " marked" : ""}${turned ? " turn" : ""}`, style: turned ? `--from:${turned * 28}px` : null }, WEEKDAYS.map((name) => h("span", { "aria-hidden": "true" }, name[0])), days.map((day) => (day ? cell(day) : h("span")))),
-    ].filter(Boolean));
+  const arrow = (by, name, picture) => h("button", { type: "button", class: "round", "aria-label": name, onclick: (e) => { go(shiftMonth(at, by)); if (e.currentTarget.disabled) cells[+at.slice(8) - 1].focus({ preventScroll: true }); } }, icon(picture, 18));
+  const title = h("p", { "aria-live": "polite" }), back = arrow(-1, "Previous month", "left"), next = arrow(1, "Next month", "right");
+  const cells = Array.from({ length: 31 }, (_, i) => h("button", { type: "button", class: "cal-day", onclick: ({ currentTarget: cell }) => { at = cell.dataset.day; if (!cell.hasAttribute("aria-disabled")) onpick(at); draw(); } }, String(i + 1)));
+  const grid = h("div", { class: "cal-grid" }, WEEKDAYS.map((name) => h("span", { "aria-hidden": "true" }, name[0])), cells);
+  const set = (el, name, value) => (value ? el.setAttribute(name, value) : el.removeAttribute(name));
+
+  function draw() {
+    const [year, month] = at.split("-").map(Number), days = monthDays(year, month - 1), blanks = days.findIndex(Boolean), name = `${MONTHS[month - 1]} ${year}`;
+    if (title.textContent !== name) title.textContent = name;
+    back.disabled = at.slice(0, 7) <= first.slice(0, 7);
+    next.disabled = at.slice(0, 7) >= last.slice(0, 7);
+    cells[0].style.gridColumnStart = blanks + 1;
+    cells.forEach((cell, i) => {
+      const day = days[blanks + i], isIn = day >= first && day <= last, place = day ? rank(day) : 0, { mark, says, off } = (isIn && about?.(day)) || {};
+      cell.hidden = !day;
+      cell.disabled = !isIn;
+      cell.tabIndex = day === at ? 0 : -1;
+      cell.classList.toggle("today", day === today);
+      cell.classList.toggle("was", day === was);
+      set(cell, "data-day", day);
+      set(cell, "data-mark", mark);
+      set(cell, "data-place", about && PLACES[place - 1]);
+      set(cell, "aria-disabled", off && "true");
+      set(cell, "aria-pressed", String(place > 0));
+      set(cell, "aria-label", day && [fullDay(day), says, about && RANKS[place - 1]?.toLowerCase()].filter(Boolean).join(", "));
+    });
   }
-  root.addEventListener("keydown", (e) => {
-    if (!e.target.dataset.day) return;
+  function go(day) {
+    const from = at.slice(0, 7);
+    at = within(day);
+    draw();
+    const way = at.slice(0, 7).localeCompare(from);
+    if (way && !calm.matches) grid.animate([{ opacity: .3, translate: `${way * 8}px 0` }, { opacity: 1, translate: "0 0" }], { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  grid.addEventListener("keydown", (e) => {
     const day = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key], by = { PageUp: -1, PageDown: 1 }[e.key];
     if (!day && !by) return;
     e.preventDefault();
-    go(day ? isoDay(dayOf(at) + day * DAY_MS) : shiftMonth(at, by), true);
+    go(day ? isoDay(dayOf(at) + day * DAY_MS) : shiftMonth(at, by));
+    cells[+at.slice(8) - 1].focus();
   });
+  let touch = null;
+  grid.addEventListener("touchstart", ({ touches: [one, two] }) => { touch = two ? null : [one.clientX, one.clientY]; }, { passive: true });
+  grid.addEventListener("touchend", ({ changedTouches: [one] }) => {
+    const [x, y] = touch ? [one.clientX - touch[0], one.clientY - touch[1]] : [0, 0], way = x < 0 ? next : back;
+    if (Math.abs(x) > 44 && Math.abs(x) > 2 * Math.abs(y) && !way.disabled) go(shiftMonth(at, x < 0 ? 1 : -1));
+  }, { passive: true });
   at = within(at);
-  render();
-  return Object.assign(root, { redraw: () => render() });
+  draw();
+  return Object.assign(h("div", { class: "cal", role: "group", "aria-label": "Date" }, h("div", { class: "cal-head" }, title, back, next), grid), { redraw: draw });
 }
 
 const badge = (place) => h("span", { class: "rank", "aria-hidden": "true" }, place);
@@ -2003,50 +2050,31 @@ const asksDates = (plan, now) => canChoose(plan, now) && !plan.picks.length;
 function askDates() {
   picking = true;
   renderPlan(current);
-  aimDial();
-  scrollTo($("plan-label"));
+  show("plan");
   $("plan-label").focus({ preventScroll: true });
 }
 
 /*
- * Asks which days would suit: a calendar that says when booking opens for each day, or a list when it
- * only happens on a few. Up to three, and the order they're tapped in is the order of preference. The
- * booking moments are worked out here, so choosing takes no second visit to Claude.
+ * Asks which days would suit: a calendar, or a list when it only happens on a few. Up to three, and the
+ * order they're tapped in is the order of preference. The booking moments are worked out here, so
+ * choosing takes no second visit to Claude.
  */
 function datePicker(entry) {
   const { plan, meta } = entry, { dates } = plan, tz = meta.timezone, now = Date.now(), isList = dates.fixed.length > 0;
-  const { today, first, last, options } = choices(dates, now);
-  const startOf = (day) => `${day}T${dates.time}`, stateOf = (start) => dayState(plan, start, now);
-  const opens = ({ at }) => shortDay(at, tz) + (dates.opens.time ? `, ${clock(at, tz).replace(" ", "\u00a0")}` : ""), gone = LASTS[plan.demand?.lasts]?.[1].toLowerCase();
-  const words = bookingWords(plan);
-  const says = (start) => { const x = stateOf(start); return x.state === "opens" ? `Opens ${opens(x)}` : { open: words.open, late: "Probably full by now", unknown: `Check when ${words.when}` }[x.state]; };
+  const { today, first, last, options } = choices(dates, now), words = bookingWords(plan), known = {};
+  const startOf = (day) => `${day}T${dates.time}`, stateOf = (start) => (known[start] ??= dayState(plan, start, now));
+  const opens = ({ at }) => shortDay(at, tz) + (dates.opens.time ? `, ${clock(at, tz).replace(" ", "\u00a0")}` : "");
+  const others = { open: words.now, late: words.gone, unknown: `Check when ${words.when}` };
   let picks = plan.picks.filter((start) => zonedTimeToUtc(start, dates.timezone) > now);
 
-  /* The one state some days share, which is then said once instead of under each of them. */
-  const shared = (starts) => { const [one, ...more] = starts.map(stateOf); return one && more.every((x) => x.state === one.state && (x.state !== "opens" || +x.at === +one.at)) ? one : null; };
-  const sharedNote = (x) => (x.state === "opens" ? `${words.opens} ${opens(x)} for all of these.`
-    : { open: `${words.open} for all of these.`, late: `These opened a while ago, and they're ${gone}.`, unknown: `I couldn't find when ${words.when}, so check once you've picked.` }[x.state]);
-  const about = (days) => {
-    const starts = days.filter((day) => !isClosed(dates, day)).map(startOf), alike = shared(starts);
-    const isLate = !alike && starts.some((start) => stateOf(start).state === "late");
-    const marks = Object.fromEntries(days.map((day) => {
-      const x = stateOf(startOf(day)), { state } = x;
-      return [day, isClosed(dates, day) ? { off: true, says: "closed" } : {
-        text: alike ? "" : { opens: state === "opens" && opens(x).split(", ")[1], open: "Open", late: "Full?" }[state], good: state === "open",
-        says: state === "opens" ? `opens ${opens(x)}` : { open: "open now", late: "may be full" }[state],
-      }];
-    }));
-    return { marks, note: alike ? sharedNote(alike) : starts.length > 0 && `Under each day: when ${words.when}.${isLate ? " Days marked “Full?” have probably gone." : ""}` };
-  };
+  /* What's true of every day is said once. */
+  const forAll = (x) => ({ opens: () => `${words.opens} ${opens(x)} for all of these.`, open: () => `${words.open} for all of these.`, late: () => `These opened a while ago, and they're ${LASTS[plan.demand.lasts][1].toLowerCase()}.`, unknown: () => `I couldn't find when ${words.when}, so check once you've picked.` })[x.state]?.();
 
   const toggle = (start) => {
     if (picks.includes(start)) picks = picks.filter((x) => x !== start);
     else if (picks.length < MAX_PICKS) picks = [...picks, start];
     else return toast("That's three. Tap one of them again to take it off.");
     plan.picks = picks;   // not saved yet, but kept if they change the plan before using them
-    /* The dial turns to when to book it, or to the day itself if there's nothing to wait for. */
-    const last = picks.includes(start) ? start : picks.at(-1), x = last && stateOf(last);
-    if (x) dial.point(x.state === "opens" ? wallTime(x.at, tz) : +zonedTimeToUtc(last, "UTC")); else dial.clock();
     draw();
   };
   const use = h("button", { type: "button", class: "btn btn-solid", onclick: () => {
@@ -2056,42 +2084,74 @@ function datePicker(entry) {
     savePlan(next);
     openPlan(next);
   } });
-
-  /* The first month with a week of days worth trying. */
-  const startAt = () => {
-    for (let day = first; day <= last; day = isoDay(dayOf(day) + DAY_MS)) if (!isClosed(dates, day) && stateOf(startOf(day)).state !== "late") return isoDay(dayOf(day) + 6 * DAY_MS);
-    return first;
-  };
-  const calendar = isList ? null : dayPicker({ today, first, last, at: picks[0]?.slice(0, 10) ?? startAt(), rank: (day) => picks.indexOf(startOf(day)) + 1, about, onpick: (day) => toggle(startOf(day)) });
-  const alike = isList && plan.needs_booking ? shared(options.map((f) => f.start_local)) : null;
-  const slots = h("ol", { class: "slots", "aria-live": "polite" }), rows = h("ul", { class: "options" });
-  /* A long list starts with the soonest few, unless a date further down is already picked. */
-  let shown = options.length > 8 && !options.slice(6).some((f) => picks.includes(f.start_local)) ? 6 : options.length;
-  const more = shown < options.length && h("button", { type: "button", class: "btn btn-soft", onclick: () => { const next = shown; shown = options.length; draw(); more.remove(); rows.querySelectorAll("button")[next].focus(); } }, `Show ${options.length - shown} more dates`);
-
-  /* A set date to tap. */
-  const option = ({ start_local: start, note }) => {
-    const place = picks.indexOf(start) + 1, [weekday, day, time] = pickLabel(dates, start).split(", "), more = [note, !alike && says(start)].filter(Boolean).join(". ");
-    return h("li", {}, h("button", { type: "button", class: "option", "data-start": start, "aria-pressed": String(place > 0), onclick: () => { toggle(start); rows.querySelector(`[data-start="${start}"]`).focus(); } },
-      badge(place || ""), h("span", {}, h("b", {}, `${weekday}, ${day}`), ` ${time}`, more && h("small", {}, more), place > 0 && h("span", { class: "sr-only" }, `, ${RANKS[place - 1].toLowerCase()}`))));
-  };
-  /* A picked day with when to book it, or an empty place for one. */
-  const slot = (name, i) => {
-    const start = picks[i], label = start && pickLabel(dates, start);
-    return h("li", { class: `slot${start ? "" : " empty"}` }, badge(i + 1), start ? h("span", {}, h("b", {}, label), h("small", {}, says(start))) : h("span", {}, name),
-      start && h("button", { type: "button", class: "slot-off", "aria-label": `Take off ${label}`, onclick: () => { toggle(start); calendar.redraw(); (slots.querySelector("button") ?? calendar.querySelector('[tabindex="0"]')).focus(); } }, icon("close", 15)));
-  };
+  const { body, update } = isList ? dateList() : calendar();
   function draw() {
     use.disabled = !picks.length;
     use.textContent = ["Pick a date", "Use this date"][picks.length] ?? "Use these dates";
-    if (isList) { rows.style.setProperty("--rows", Math.ceil(shown / 2)); rows.replaceChildren(...options.slice(0, shown).map(option)); } else slots.replaceChildren(...RANKS.map(slot));
+    update();
   }
   draw();
-  return [
-    h("p", { class: "ask" }, `Tap up to three ${isList ? "dates" : "days"}, favorite first.`),
-    isList ? h("div", { class: "picker" }, alike && h("p", { class: "cal-note" }, sharedNote(alike)), rows, more, use)
-      : h("div", { class: "picker split" }, calendar, h("div", { class: "picker-side" }, slots, use)),
-  ];
+  return [h("p", { class: "ask" }, `Tap up to three ${isList ? "dates" : "days"}, favorite first.`), body];
+
+  function calendar() {
+    /* Later days open later, so looking along to the first that isn't open yet finds every kind there is, and the first day worth trying. */
+    const isRolling = plan.needs_booking && !["open_now", "once", "unknown"].includes(dates.opens.rule), kinds = new Set();
+    let start = null, one = null;
+    for (let day = first; day <= last; day = isoDay(dayOf(day) + DAY_MS)) {
+      if (isClosed(dates, day)) continue;
+      const x = one = stateOf(startOf(day));
+      kinds.add(x.state);
+      if (x.state !== "late") start ??= day;
+      if (!isRolling || x.state === "opens") break;
+    }
+    const isMixed = kinds.size > 1, note = one && !isMixed && (isRolling && one.state === "opens" ? `Tap a day to see when ${words.when}.` : forAll(one));
+    const about = (day) => {
+      if (isClosed(dates, day)) return { off: true, says: "closed" };
+      const x = stateOf(startOf(day)), { state } = x;
+      return { mark: isMixed && others[state] && state, says: state === "opens" ? `opens ${opens(x)}` : isMixed && others[state]?.toLowerCase() };
+    };
+    /* It opens on the month with a week of days worth trying. */
+    const month = dayPicker({ today, first, last, at: picks[0]?.slice(0, 10) ?? (start ? isoDay(dayOf(start) + 6 * DAY_MS) : first), rank: (day) => picks.indexOf(startOf(day)) + 1, about, onpick: (day) => toggle(startOf(day)) });
+    const key = isMixed ? [kinds.has("open") && h("span", {}, h("i", { "aria-hidden": "true" }), words.now), kinds.has("late") && h("span", {}, `Crossed out: ${words.gone.toLowerCase()}`)] : note;
+
+    /* Three places, each kept for a day whether or not it's taken, so nothing moves as they fill. */
+    const slot = (start, i) => {
+      if (!start) return h("li", { class: "slot empty" }, h("span", { class: "place", "aria-hidden": "true" }, PLACES[i]), h("span", { class: "sr-only" }, `${RANKS[i]}: not picked yet`));
+      const label = pickLabel(dates, start), [weekday, date] = label.split(", "), x = stateOf(start);
+      return h("li", { class: "slot" }, h("span", { class: "place" }, PLACES[i]), h("b", {}, h("span", { class: "weekday" }, `${weekday}, `), date),
+        (isMixed || isRolling) && h("small", {}, x.state === "opens" ? ["Opens ", dayLabel(wallTime(x.at, tz)).split(", ")[1], dates.opens.time && h("span", { class: "wide" }, `, ${clock(x.at, tz).replace(" ", "\u00a0")}`)] : others[x.state]),
+        h("button", { type: "button", class: "slot-off", "aria-label": `Take off ${label}`, onclick: () => { toggle(start); month.redraw(); (slots.querySelector("button") ?? month.querySelector('[tabindex="0"]')).focus({ preventScroll: true }); } }, icon("close", 13)));
+    };
+    const slots = h("ol", { class: "slots", "aria-live": "polite" }), filled = [];
+    return {
+      body: h("div", { class: "picker split" }, h("div", {}, month, key && h("p", { class: "cal-key" }, key)), h("div", { class: "picker-side" }, slots, use)),
+      update: () => RANKS.forEach((_, i) => {
+        if (slots.children[i] && filled[i] === picks[i]) return;
+        const li = slot(filled[i] = picks[i], i);
+        if (slots.children[i]) slots.children[i].replaceWith(li); else slots.append(li);
+      }),
+    };
+  }
+
+  function dateList() {
+    const kinds = options.map((f) => stateOf(f.start_local)), alike = plan.needs_booking && kinds.every((x) => x.state === kinds[0].state && (x.state !== "opens" || +x.at === +kinds[0].at)) && kinds[0];
+    const rows = options.map(({ start_local: start, note }, i) => {
+      const [weekday, day, time] = pickLabel(dates, start).split(", "), x = kinds[i], more = [note, !alike && (x.state === "opens" ? `Opens ${opens(x)}` : others[x.state])].filter(Boolean).join(". ");
+      const place = badge(), order = h("span", { class: "sr-only" }), button = h("button", { type: "button", class: "option", "data-start": start, onclick: () => toggle(start) }, place, h("span", {}, h("b", {}, `${weekday}, ${day}`), ` ${time}`, more && h("small", {}, more), order));
+      return { item: h("li", {}, button), button, update() {
+        const at = picks.indexOf(start) + 1;
+        button.setAttribute("aria-pressed", String(at > 0));
+        place.textContent = at || "";
+        order.textContent = at ? `, ${RANKS[at - 1].toLowerCase()}` : "";
+      } };
+    });
+    /* A long list starts with the soonest few, unless a date further down is already picked. */
+    const FEW = 6, isShort = options.length > 8 && !options.slice(FEW).some((f) => picks.includes(f.start_local)), box = h("ul", { class: "options" }, rows.map((row) => row.item));
+    const reveal = (count) => { rows.forEach((row, i) => { row.item.hidden = i >= count; }); box.style.setProperty("--rows", Math.ceil(count / 2)); };
+    reveal(isShort ? FEW : rows.length);
+    const more = isShort && h("button", { type: "button", class: "btn btn-soft", onclick: () => { reveal(rows.length); more.remove(); rows[FEW].button.focus({ preventScroll: true }); } }, `Show ${rows.length - FEW} more dates`);
+    return { body: h("div", { class: "picker" }, alike && h("p", { class: "cal-note" }, forAll(alike)), box, more, use), update: () => rows.forEach((row) => row.update()) };
+  }
 }
 
 /* ---------- changing a plan ---------- */
