@@ -55,7 +55,7 @@ npm run lint
 
 The planner tests run the real planner against a local mock of the Anthropic streaming API (`src/test/mock-anthropic.ts`). They cover the research narration, resuming a paused server-tool turn (with its container), rejecting and retrying an invalid plan, the nudge when the model forgets to submit, refusals, and API errors.
 
-`artifact/index.test.ts` runs the date, calendar, plan-checking, demand-rating and plan-changing code straight out of the artifact's HTML.
+`artifact/index.test.ts` runs the date, calendar, date-picking, plan-checking, demand-rating and plan-changing code straight out of the artifact's HTML.
 
 ## Try it without an API key: the Claude artifact
 
@@ -65,6 +65,9 @@ Everything is in that one file. A dial drawn on a canvas shows the time now, tur
 
 Current work happens here, so the artifact is ahead of the app:
 
+- It plans one activity at a time. If a request names several, the first gets a plan and the rest are listed to plan next.
+- When no exact day was named and the day matters, it asks. A calendar shows when booking opens for each day, or a list appears if there are only a few dates, and the person picks up to three, favorite first. Claude reports the booking rule (`dates.opens`), and the page works out each day's booking moment, reminder and fallback (`withPicks()`), so picking needs no second call to Claude.
+- If a second choice opens before the first, it's offered as a safety net, but only when it could still be cancelled for free by the time the first one opens.
 - "Change plan" opens a calendar and a people counter, then reworks the open plan for a new date, number of people or anything else typed, building on the research already done. The old version stays until the new one is ready, and Undo brings it back.
 - After a change, the plan lists any old events the person added to Google Calendar, because the page can't update those itself.
 - Each plan names the source of its key time, and says so when sources disagree.

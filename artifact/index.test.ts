@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, rating };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, rating, openingLocal, dayState, choices, withPicks, settleDates, carryPicks, pickNotes };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -318,6 +318,209 @@ describe("changing a plan", () => {
   });
 });
 
+describe("choosing dates", () => {
+  const opens = { rule: "days_ahead", ahead: 15, on: null, time: "09:00", timezone: NY };
+  const choice = {
+    activity: "Dinner at Lumen & Vine", time: "19:30", timezone: NY, duration_minutes: 120, location: "123 Example Street, New York, NY",
+    fixed: [], from: null, until: null, closed: ["Sunday"], opens, free_cancel: true, cancel_hours: 24,
+  };
+  const show = (start_local: string, note: string | null = null, url: string | null = null) => ({ start_local, note, url });
+  const shows = [show("2027-01-30T19:30"), show("2027-01-30T14:00", "Matinee"), show("2027-01-29T19:30", null, "https://example.com/friday"), show("2026-12-20T19:30")];
+
+  /** A plan as Claude might return it when no day was named: tables open 15 days ahead and go right away. */
+  const undated = (dates: Record<string, unknown> = {}, picks: string[] = [], changes: Record<string, unknown> = {}) => page.cleanPlan({
+    ...rawPlan(), bottom_line: "Tables open 15 days ahead at 9:00 AM ET.", needs_booking: true, category: "dining", demand: { lasts: "minutes" }, party_size: 2,
+    steps: [
+      { title: "Create an account", timing: "now", when_label: "Today" },
+      { title: "Book Lumen & Vine on Tock", detail: "Be on the page early.", timing: "scheduled", when_label: "15 days ahead", link_url: "https://example.com/book" },
+    ],
+    dates: { ...choice, ...dates }, picks, ...changes,
+  }, "dinner");
+  type Step = { title: string; note?: string; advice?: string; others?: string; timing: string; link_url: string | null; reminder: { start_local: string; description: string } | null };
+  const chances = (plan: unknown, at = NOW.getTime()): Step[] => page.withPicks(plan, at).steps.filter((s: Step) => s.note);
+  const brief = (plan: unknown) => chances(plan).map((s) => [s.title, s.note, s.reminder?.start_local ?? s.timing]);
+
+  it("finds when booking opens for a day under each kind of rule", () => {
+    const opening = (rule: string, ahead: number | null, on: string | null, day: string) =>
+      page.openingLocal(undated({ opens: { ...opens, rule, ahead, on } }).dates.opens, day);
+    expect(opening("days_ahead", 15, null, "2027-01-29")).toBe("2027-01-14T09:00");
+    expect(opening("months_ahead", 1, null, "2027-03-31")).toBe("2027-02-28T09:00");
+    expect(opening("monthly", 1, "15", "2027-03-20")).toBe("2027-02-15T09:00");
+    expect(opening("monthly", 1, "31", "2027-03-20")).toBe("2027-02-28T09:00");
+    expect(opening("weekly", 6, "Tuesday", "2027-03-18")).toBe("2027-02-02T09:00");
+    expect(opening("weekly", 1, "Sunday", "2027-02-10")).toBe("2027-02-07T09:00");
+    expect(opening("once", null, "2027-03-01", "2027-06-12")).toBe("2027-03-01T09:00");
+    expect(opening("open_now", null, null, "2027-01-29")).toBe("");
+  });
+
+  it("treats a rule with a part missing as not known, instead of guessing", () => {
+    const rule = (changes: Record<string, unknown>) => undated({ opens: { ...opens, ...changes } }).dates.opens.rule;
+    expect([rule({ ahead: null }), rule({ rule: "monthly", ahead: 1 }), rule({ rule: "once", on: "soon" }), rule({ rule: "sometimes" })]).toEqual(Array(4).fill("unknown"));
+    expect(undated({ opens: null }).dates.opens).toMatchObject({ rule: "unknown", timezone: NY });
+    expect(undated({ timezone: "Nowhere" }).dates).toBeNull();
+  });
+
+  it("says whether a day is open, opens later or has probably gone", () => {
+    const state = (day: string, lasts = "minutes", dates = {}) => page.dayState(undated(dates, [], { demand: { lasts } }), `${day}T19:30`, NOW.getTime());
+    expect(state("2027-01-29")).toEqual({ state: "opens", at: new Date("2027-01-14T14:00:00Z") });
+    expect(state("2027-01-10").state).toBe("late"); // opened three hours ago
+    expect(state("2027-01-10", "hours").state).toBe("open");
+    expect(state("2026-12-28", "weeks").state).toBe("open");
+    expect(state("2027-01-29", "minutes", { opens: { ...opens, rule: "open_now" } }).state).toBe("open");
+    expect(state("2027-01-29", "minutes", { opens: null }).state).toBe("unknown");
+  });
+
+  it("offers the days still to come, up to a year ahead or the end of the season", () => {
+    const range = (dates = {}) => { const { first, last, any } = page.choices(undated(dates).dates, NOW.getTime()); return [first, last, any]; };
+    expect(range()).toEqual(["2026-12-26", "2027-12-26", true]);
+    expect(range({ time: "11:00" })).toEqual(["2026-12-27", "2027-12-26", true]); // today's has started
+    expect(range({ from: "2027-06-01", until: "2027-08-31" })).toEqual(["2027-06-01", "2027-08-31", true]);
+    expect(range({ until: "2026-12-01" })[2]).toBe(false);
+    const { options } = page.choices(undated({ fixed: shows }).dates, NOW.getTime());
+    expect(options.map((f: { start_local: string }) => f.start_local)).toEqual(["2027-01-29T19:30", "2027-01-30T14:00", "2027-01-30T19:30"]);
+  });
+
+  it("keeps up to three picks in order, and drops any that can't work", () => {
+    const { picks } = undated({ until: "2027-03-31", closed: ["Sunday", "2027-02-12"] }, ["2027-01-31", "2027-02-12", "2027-04-02", "2027-02-19", "2027-02-19", "2027-01-29", "2027-02-05", "2027-02-06"]);
+    expect(picks).toEqual(["2027-02-19T19:30", "2027-01-29T19:30", "2027-02-05T19:30"]);
+    expect(undated({ fixed: shows }, ["2027-01-30T14:00", "2027-01-31T19:30"]).picks).toEqual(["2027-01-30T14:00"]);
+  });
+
+  it("gives each pick its own booking moment and reminder, soonest first", () => {
+    const plan = page.withPicks(undated({}, ["2027-01-29", "2027-02-05", "2027-02-19"]), NOW.getTime());
+    expect(brief(undated({}, ["2027-01-29", "2027-02-05", "2027-02-19"]))).toEqual([
+      ["Book for Fri, Jan 29", "First choice", "2027-01-14T09:00"],
+      ["Book for Fri, Feb 5", "Second choice", "2027-01-21T09:00"],
+      ["Book for Fri, Feb 19", "Third choice", "2027-02-04T09:00"],
+    ]);
+    expect(plan.steps[0].title).toBe("Create an account");
+    expect(page.keyMoment(plan, NOW.getTime())).toEqual({ kind: "time", at: new Date("2027-01-14T14:00:00Z"), zone: NY });
+    expect(page.calendarEvents(plan, NY).map((e: { title: string }) => e.title)).toEqual([
+      "9:00 AM: Book Lumen & Vine on Tock for Fri, Jan 29", "9:00 AM: Book Lumen & Vine on Tock for Fri, Feb 5", "9:00 AM: Book Lumen & Vine on Tock for Fri, Feb 19",
+      "Dinner at Lumen & Vine", "Dinner at Lumen & Vine", "Dinner at Lumen & Vine",
+    ]);
+    expect(chances(undated({}, ["2027-01-29", "2027-02-05"]))[1].reminder?.description).toBe("Skip this if you already have Fri, Jan 29. Be on the page early.");
+  });
+
+  it("makes an earlier day a safety net while a better one is still to open, if it can be cancelled", () => {
+    const [net, best] = chances(undated({}, ["2027-02-05", "2027-01-29"]));
+    expect([net.title, net.note]).toEqual(["Book for Fri, Jan 29", "Second choice, as a safety net"]);
+    expect(net.advice).toBe("Your first choice, Fri, Feb 5, opens later, so book this as a safety net. Cancel it if you get a day you like better. That's free until 24 hours before.");
+    expect(best.others).toBe("If you get this, cancel Fri, Jan 29.");
+
+    const [kept, other] = chances(undated({ free_cancel: false, cancel_hours: null }, ["2027-02-05", "2027-01-29"]));
+    expect([kept.note, other.others]).toEqual(["Second choice", ""]);
+    expect(kept.advice).toContain("You can't cancel for free, so only book this if you'd be happy to keep it.");
+    expect(chances(undated({ free_cancel: null }, ["2027-02-05", "2027-01-29"]))[0].advice).toContain("only if it's free to cancel, which I couldn't confirm");
+  });
+
+  it("doesn't call a day a safety net when it comes round before the better one opens", () => {
+    const [first, best] = chances(undated({}, ["2027-02-19", "2027-01-29"])); // Feb 19 opens on Feb 4
+    expect(first.note).toBe("Second choice");
+    expect(first.advice).toBe("Your first choice, Fri, Feb 19, doesn't open until Thu, Feb 4, after this day has passed. Skip this one if you'd rather wait.");
+    expect(best.others).toBe("");
+  });
+
+  it("doesn't call a day a safety net when it's too late to cancel by the time the better one opens", () => {
+    /* A week apart, where tables open a week ahead: next Saturday's open on the morning of this one. */
+    const saturdays = (cancel_hours: number | null) => chances(undated({ opens: { ...opens, ahead: 7 }, cancel_hours }, ["2027-01-23", "2027-01-16"]));
+    for (const hours of [24, null]) {
+      const [first, best] = saturdays(hours);
+      expect([first.note, best.others]).toEqual(["Second choice", ""]);
+      expect(first.advice).toBe("Your first choice, Sat, Jan 23, doesn't open until Sat, Jan 16, too late to cancel this one for free. Skip this one if you'd rather wait.");
+    }
+    const [net, best] = saturdays(4);
+    expect([net.note, best.others]).toEqual(["Second choice, as a safety net", "If you get this, cancel Sat, Jan 16."]);
+    expect(net.advice).toMatch(/That's free until 4 hours before\.$/);
+    expect(chances(undated({ cancel_hours: 72 }, ["2027-02-05", "2027-01-29"]))[0].advice).toMatch(/That's free until 3 days before\.$/);
+    expect(chances(undated({ cancel_hours: 0 }, ["2027-02-05", "2027-01-29"]))[0].advice).toMatch(/a day you like better\.$/);
+  });
+
+  it("books days that open together in one go, with the others to fall back on", () => {
+    const month = undated({ opens: { ...opens, rule: "monthly", ahead: 1, on: "1" } }, ["2027-02-19", "2027-02-05", "2027-03-05"]);
+    expect(brief(month)).toEqual([["Book for Fri, Feb 19", "First choice", "2027-01-01T09:00"], ["Book for Fri, Mar 5", "Third choice", "2027-02-01T09:00"]]);
+    expect(chances(month)[0].advice).toBe("If it's gone, try Fri, Feb 5.");
+    const lottery = undated({ opens: { ...opens, rule: "once", on: "2027-03-01" } }, ["2027-06-11", "2027-06-12"], { demand: { lasts: "lottery", odds: 22 } });
+    expect(brief(lottery)).toEqual([["Apply for Fri, Jun 11", "First choice", "2027-03-01T09:00"]]);
+    expect(chances(lottery)[0].advice).toBe("If you can list more than one date, add Sat, Jun 12.");
+  });
+
+  it("leads with a day that can still be had, and only then with cancellations", () => {
+    const plan = page.withPicks(undated({}, ["2027-01-02", "2027-01-29"]), NOW.getTime());
+    expect(plan.steps.map((s: Step) => s.title)).toEqual(["Create an account", "Look for a cancellation on Sat, Jan 2", "Book for Fri, Jan 29"]);
+    expect(plan.key_step).toBe(3);
+    const late = page.withPicks(undated({}, ["2027-01-02", "2027-01-05"]), NOW.getTime());
+    expect(late.steps[late.key_step - 1]).toMatchObject({ timing: "now", reminder: null, advice: "Booking opened Fri, Dec 18, and it's usually gone right away. If there isn't one, try Tue, Jan 5." });
+  });
+
+  it("says when it isn't known when booking opens", () => {
+    const [step] = chances(undated({ opens: { ...opens, rule: "unknown" } }, ["2027-01-29"]));
+    expect([step.timing, step.advice]).toEqual(["now", "I couldn't find when booking opens, so check now."]);
+  });
+
+  it("offers set dates with their own times, names and pages", () => {
+    const plan = undated({ activity: "Swan Lake", fixed: shows, closed: [], opens: { rule: "open_now" } }, ["2027-01-30T14:00", "2027-01-29T19:30"], { category: "tickets", demand: { lasts: "weeks" } });
+    const [step] = chances(plan);
+    expect([step.title, step.advice, step.link_url]).toEqual(["Get tickets for Sat, Jan 30, 2:00 PM", "If it's sold out, try Fri, Jan 29, 7:30 PM.", "https://example.com/book"]);
+    expect(page.withPicks(plan, NOW.getTime()).days.map((d: { title: string }) => d.title)).toEqual(["Swan Lake", "Swan Lake: Matinee"]);
+    expect(chances({ ...plan, picks: ["2027-01-29T19:30"] })[0].link_url).toBe("https://example.com/friday");
+  });
+
+  it("asks nothing when the day changes nothing", () => {
+    const free = { needs_booking: false, steps: [], recommendations: [{ pick: "West end" }] };
+    expect(undated({}, [], free).dates).toBeNull();
+    const plan = page.withPicks(undated({ fixed: shows, closed: [] }, ["2027-01-30T14:00", "2027-01-29T19:30"], free), NOW.getTime());
+    expect(page.keyMoment(plan, NOW.getTime())).toMatchObject({ kind: "time", at: new Date("2027-01-30T00:30:00Z") });
+    expect(page.calendarEvents(plan, NY)).toHaveLength(2);
+  });
+
+  it("doesn't ask for a day they already named", () => {
+    const answer = () => ({ dates: { ...choice }, main_event: { ...dinner, start_local: "2027-01-29T19:30" } });
+    expect(page.settleDates(answer(), "Dinner on January 29", NOW, NY).dates).toBeNull();
+    expect(page.settleDates(answer(), "Fri, Jan 29, 2027", NOW, NY).dates).toBeNull(); // or chose when changing the plan
+    expect(page.settleDates(answer(), "Dinner in January", NOW, NY).dates).not.toBeNull();
+    expect(page.settleDates(answer(), "Dinner the week of January 25", NOW, NY).dates).not.toBeNull();
+    expect(page.carryPicks(undated({ fixed: [shows[2]] }), undefined).picks).toEqual(["2027-01-29T19:30"]); // and there's only one to choose
+  });
+
+  it("keeps the picks when a plan is reworked, and says which can't be kept", () => {
+    const was = undated({}, ["2027-01-29", "2027-02-05"]);
+    const rework = (dates: Record<string, unknown>) => page.checkChange(page.carryPicks(undated(dates, [], { party_size: 4 }), was), { date: "", people: 4, note: "" }, was);
+    expect(rework({ time: "18:00" })).toMatchObject({ picks: ["2027-01-29T18:00", "2027-02-05T18:00"], date_note: "" });
+    expect(rework({ closed: ["2027-02-05"] })).toMatchObject({ picks: ["2027-01-29T19:30"], date_note: "Fri, Feb 5 can't be picked any more, so it's off your list." });
+  });
+
+  it("takes back reminders for dates that were dropped, and keeps the rest", () => {
+    const plan = undated({}, ["2027-01-29", "2027-02-05"]);
+    const added = page.calendarEvents(page.withPicks(plan, NOW.getTime()), NY).slice(0, 2);
+    const sorted = page.sortAdded({ plan, meta: { timezone: NY, added, stale: [] } }, undated({}, ["2027-01-29", "2027-02-19"]), NY, NOW.getTime());
+    expect([sorted.added, sorted.stale]).toEqual([[added[0]], [added[1]]]);
+  });
+
+  it("warns about a holiday, or a time that wasn't found", () => {
+    const notes = (plan: unknown) => { const picked = page.withPicks(plan, NOW.getTime()); return page.pickNotes(picked, picked.steps[picked.key_step - 1], LA); };
+    expect(notes(undated({ closed: [] }, ["2027-02-14"]))).toEqual(["Sun, Feb 14 is Valentine's Day, when restaurants often have a set menu and a different booking date. Check the official page."]);
+    expect(notes(undated({}, ["2027-10-30"]))).toEqual([]);
+    expect(notes(undated({ opens: { ...opens, time: null } }, ["2027-01-29"]))).toEqual(["I couldn't find the time booking opens, so this says 6:00 AM. Check the booking page the day before."]);
+    expect(chances(undated({ opens: { ...opens, time: null } }, ["2027-01-29"]))[0].reminder).toMatchObject({ exact_time: false });
+  });
+
+  it("copies the picks and what to do about each", () => {
+    const text = page.planToText(page.withPicks(undated({}, ["2027-02-05", "2027-01-29"]), NOW.getTime()));
+    expect(text).toContain("Your dates, favorite first: Fri, Feb 5; Fri, Jan 29");
+    expect(text).toMatch(/2\. Book for Fri, Jan 29 \(Thu, Jan 14, 9:00\sAM EST\)\n {3}Be on the page early\.\n {3}Your first choice/);
+    expect(text).not.toContain("When:");
+  });
+
+  it("comes back the same after being saved, and says so when every day has passed", () => {
+    const plan = undated({ fixed: shows }, ["2027-01-30T19:30"], { others: ["Dinner at Elm Grill", ""] });
+    expect(plan.others).toEqual(["Dinner at Elm Grill"]);
+    expect(page.cleanPlan(JSON.parse(JSON.stringify(plan)), "x")).toEqual(plan);
+    const later = new Date("2027-03-01T00:00:00Z").getTime();
+    expect(page.keyMoment(page.withPicks(plan, later), later).kind).toBe("over");
+  });
+});
+
 describe("what a plan leads with", () => {
   const at = (iso: string) => new Date(iso).getTime();
   const lead = (changes: Record<string, unknown> = {}, now = NOW.getTime()) => page.keyMoment(newPlan(changes), now);
@@ -437,6 +640,13 @@ describe("the prompt", () => {
     const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
     expect(prompt).toContain("set needs_booking to false, even where booking is possible");
     expect(prompt.indexOf("If they can just turn up, find out")).toBeLessThan(prompt.indexOf("If it needs booking"));
+  });
+
+  it("plans one activity at a time, and asks for the booking rule when no day was named", () => {
+    const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
+    expect(prompt).toContain("plan only the first and put the rest in others");
+    expect(prompt).toContain("There is no day yet, so don't name one in title, bottom_line or the steps.");
+    for (const rule of ["days_ahead", "months_ahead", "monthly", "weekly", "once", "open_now", "unknown"]) expect(prompt).toContain(`  - "${rule}": `);
   });
 
   it("never uses one of the page's own example requests as its sample", () => {
