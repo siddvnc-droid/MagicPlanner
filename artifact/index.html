@@ -562,6 +562,7 @@ Plan = {
     "location": string | null,     // the venue's street address
     "fixed": [{                    // every date they could go, if it only happens on a few; otherwise an empty list
       "start_local": "YYYY-MM-DDTHH:mm",
+      "time_confirmed": boolean,   // true only if the organizer gives this start time
       "note": string | null,       // what sets this one apart, at most 4 words: "Matinee", "Opening night", "Against Springfield"
       "url": string | null         // its own booking page
     }],
@@ -733,7 +734,7 @@ Work out the actual calendar dates from today's date below:
 "In March", "this summer" and "some Friday" aren't exact days. "This Saturday", "March 20" and "New Year's Eve" are, and so is the day of something that happens only once; then dates is null.
 
 If it needs booking, or only happens on a few set dates, the page asks them. It shows a calendar, or a list of the set dates, and they pick up to three in order of preference. The page works out when to book each one from what you put in dates, so get the rule right:
-- fixed is for something that only happens on some days, such as a concert, a ballet, a game or a race. List the dates still to come that aren't sold out, within the time they named, earliest first, up to 20. Check each date and time on the organizer's own calendar. Leave it empty for something they could do most days, such as a restaurant or a long-running show.
+- fixed is for something that only happens on some days, such as a concert, a ballet, a game or a race. List the dates still to come that aren't sold out, within the time they named, earliest first, up to 20. Check each date and time on the organizer's own calendar. If you can't confirm a start time there, still list the date, with the likeliest time and time_confirmed false. Leave it empty for something they could do most days, such as a restaurant or a long-running show.
 - opens.rule is how to get from a day to the moment booking for it opens:
   - "days_ahead": each day opens on its own, "ahead" days before it. 3 weeks is 21.
   - "months_ahead": the same, counted in months, on the same day of the month.
@@ -840,7 +841,7 @@ function cleanDates(d) {
   if (!d || typeof d !== "object") return null;
   const activity = str(d.activity), timezone = cleanZone(d.timezone);
   if (!activity || !isValidTimeZone(timezone)) return null;
-  const fixed = list(d.fixed).map((f) => ({ start_local: str(f?.start_local).replace(" ", "T").slice(0, 16), note: str(f?.note), url: safeUrl(f?.url) }))
+  const fixed = list(d.fixed).map((f) => ({ start_local: str(f?.start_local).replace(" ", "T").slice(0, 16), time_confirmed: f?.time_confirmed !== false, note: str(f?.note), url: safeUrl(f?.url) }))
     .filter((f, i, all) => zonedTimeToUtc(f.start_local, timezone) && all.findIndex((x) => x.start_local === f.start_local) === i)
     .sort((a, b) => a.start_local.localeCompare(b.start_local)).slice(0, 20);
   return {
@@ -1021,14 +1022,15 @@ function choices({ fixed, from, until, time, timezone }, now) {
 }
 
 /* A picked day in a few words, with the time where there can be two on the same day. */
-const pickLabel = ({ fixed }, start) => dayLabel(dayOf(start)) + (fixed.length ? `, ${clock(zonedTimeToUtc(start, "UTC"), "UTC")}` : "");
+const isAbout = ({ fixed }, start) => fixed.some((f) => f.start_local === start && !f.time_confirmed);
+const pickLabel = (dates, start) => dayLabel(dayOf(start)) + (dates.fixed.length ? `, ${isAbout(dates, start) ? "around " : ""}${clock(zonedTimeToUtc(start, "UTC"), "UTC")}` : "");
 
 /* The picked days as events, favorite first. */
 const pickEvents = ({ dates, picks, party_size }) => picks.map((start) => {
   const { note, url } = dates.fixed.find((f) => f.start_local === start) ?? {};
   return {
     title: note ? `${dates.activity}: ${note}` : dates.activity, start_local: start, timezone: dates.timezone, duration_minutes: dates.duration_minutes,
-    description: party_size ? `For ${peopleLabel(party_size)}.` : "", location: dates.location, url: url ?? null, exact_time: false,
+    description: [party_size && `For ${peopleLabel(party_size)}.`, isAbout(dates, start) && "The start time isn't confirmed, so check your ticket."].filter(Boolean).join(" "), location: dates.location, url: url ?? null, exact_time: false,
   };
 });
 
@@ -1057,7 +1059,7 @@ function bookingStep(plan, key, link, groups, i) {
   const { when, ranks: [rank, ...rest], late, unsure } = groups[i], { free_cancel: free, cancel_hours: hours, opens } = dates;
   const names = (ranks, joint) => ranks.map((x) => pickLabel(dates, picks[x])).join(joint), name = names([rank]);
   const dayAt = (x) => zonedTimeToUtc(picks[x], dates.timezone).getTime(), openingDay = (x) => dayLabel(dayOf(openingLocal(opens, picks[x])));
-  const heldUntil = (x) => dayAt(x) - (free ? (hours ?? 24) * 3600000 : 0);
+  const heldUntil = (x) => dayAt(x) - (free === false ? 0 : (hours ?? 24) * 3600000);   // a day's notice is usual, if the rule wasn't found
   const sooner = groups.slice(0, i).flatMap((g) => g.ranks), have = sooner.filter((x) => x < rank);
   const better = late ? [] : groups.slice(i + 1).flatMap((g) => g.ranks.filter((x) => x < rank).map((x) => ({ x, when: g.when, inTime: g.when < heldUntil(rank) }))).sort((a, b) => a.x - b.x);
   const { x: rival, when: rivalOpens, inTime: isNet } = better.find((b) => b.inTime) ?? better[0] ?? {};
@@ -1065,7 +1067,7 @@ function bookingStep(plan, key, link, groups, i) {
   const isLottery = demand?.lasts === "lottery";
   const next = rest.length > 0 && (isLottery ? `If you can list more than one date, add ${names(rest, ", then ")}.`
     : `If ${late ? "there isn't one" : category === "tickets" ? "it's sold out" : "it's gone"}, try ${names(rest, ", then ")}.`);
-  const waits = rival !== undefined && !isNet && `Your ${RANKS[rival].toLowerCase()}, ${names([rival])}, doesn't open until ${openingDay(rival)}, ${rivalOpens < dayAt(rank) ? "too late to cancel this one for free" : "after this day has passed"}. Skip this one if you'd rather wait.`;
+  const waits = rival !== undefined && !isNet && `Your ${RANKS[rival].toLowerCase()}, ${names([rival])}, doesn't open until ${openingDay(rival)}, ${rivalOpens < dayAt(rank) ? `${hours === null ? "probably " : ""}too late to cancel this one for free` : "after this day has passed"}. Skip this one if you'd rather wait.`;
   const advice = [
     late && `Booking opened ${openingDay(rank)}, and it's ${LASTS[demand.lasts][1].toLowerCase()}.`,
     unsure && `I couldn't find when ${words.when}, so check now.`,
@@ -1211,8 +1213,9 @@ function carryPicks(plan, was) {
 /* What to check about the days picked: a time that wasn't found, or a holiday with rules of its own. */
 function pickNotes({ dates, picks, category, needs_booking }, step, tz) {
   if (!needs_booking || !picks.length) return [];
-  const due = resolveEvent(step?.reminder);
+  const due = resolveEvent(step?.reminder), about = picks.filter((start) => isAbout(dates, start)).map((start) => dayLabel(dayOf(start)));
   return [
+    about.length > 0 && `I couldn't confirm the start time for ${[...new Set(about)].join(" or ")}. Check it before you book.`,
     due && !dates.opens.time && `I couldn't find the time booking opens, so this says ${clock(due.start, tz)}. Check the booking page the day before.`,
     ...(category === "dining" ? picks : []).map((start) => [start, HOLIDAYS.find(([, month, date]) => +start.slice(5, 7) === month && +start.slice(8, 10) === date)?.[3]])
       .map(([start, name]) => name && `${dayLabel(dayOf(start))} is ${name}, when restaurants often have a set menu and a different booking date. Check the official page.`),

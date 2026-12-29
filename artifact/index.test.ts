@@ -423,17 +423,26 @@ describe("choosing dates", () => {
 
   it("doesn't call a day a safety net when it's too late to cancel by the time the better one opens", () => {
     /* A week apart, where tables open a week ahead: next Saturday's open on the morning of this one. */
-    const saturdays = (cancel_hours: number | null) => chances(undated({ opens: { ...opens, ahead: 7 }, cancel_hours }, ["2027-01-23", "2027-01-16"]));
-    for (const hours of [24, null]) {
-      const [first, best] = saturdays(hours);
+    const saturdays = (cancel_hours: number | null, free_cancel: boolean | null = true) => chances(undated({ opens: { ...opens, ahead: 7 }, cancel_hours, free_cancel }, ["2027-01-23", "2027-01-16"]));
+    for (const [hours, free] of [[24, true], [null, true], [null, null]] as const) {
+      const [first, best] = saturdays(hours, free);
       expect([first.note, best.others]).toEqual(["Second choice", ""]);
-      expect(first.advice).toBe("Your first choice, Sat, Jan 23, doesn't open until Sat, Jan 16, too late to cancel this one for free. Skip this one if you'd rather wait.");
+      expect(first.advice).toBe(`Your first choice, Sat, Jan 23, doesn't open until Sat, Jan 16, ${hours === null ? "probably " : ""}too late to cancel this one for free. Skip this one if you'd rather wait.`);
     }
     const [net, best] = saturdays(4);
     expect([net.note, best.others]).toEqual(["Second choice, as a safety net", "If you get this, cancel Sat, Jan 16."]);
     expect(net.advice).toMatch(/That's free until 4 hours before\.$/);
     expect(chances(undated({ cancel_hours: 72 }, ["2027-02-05", "2027-01-29"]))[0].advice).toMatch(/That's free until 3 days before\.$/);
     expect(chances(undated({ cancel_hours: 0 }, ["2027-02-05", "2027-01-29"]))[0].advice).toMatch(/a day you like better\.$/);
+  });
+
+  it("says when a start time is only a guess", () => {
+    const fixed = [{ start_local: "2027-01-23T14:00", time_confirmed: true }, { start_local: "2027-01-23T19:30", time_confirmed: false }, { start_local: "2027-01-24T15:00" }];
+    const plan = undated({ fixed, opens: { rule: "open_now" } }, ["2027-01-23T19:30", "2027-01-23T14:00", "2027-01-24T15:00"]), made = page.withPicks(plan, NOW);
+    expect(chances(plan)[0].advice).toContain("Sat, Jan 23, 2:00 PM, then Sun, Jan 24, 3:00 PM");
+    expect(chances(plan)[0].title).toContain("Sat, Jan 23, around 7:30 PM");
+    expect(page.pickNotes(plan, chances(plan)[0], NY)).toEqual(["I couldn't confirm the start time for Sat, Jan 23. Check it before you book."]);
+    expect(made.main_event.description).toContain("The start time isn't confirmed");
   });
 
   it("books days that open together in one go, with the others to fall back on", () => {
