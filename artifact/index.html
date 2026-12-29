@@ -2064,7 +2064,10 @@ function datePicker(entry) {
   };
   const calendar = isList ? null : dayPicker({ today, first, last, at: picks[0]?.slice(0, 10) ?? startAt(), rank: (day) => picks.indexOf(startOf(day)) + 1, about, onpick: (day) => toggle(startOf(day)) });
   const alike = isList && plan.needs_booking ? shared(options.map((f) => f.start_local)) : null;
-  const slots = h("ol", { class: "slots", "aria-live": "polite" }), rows = h("ul", { class: "options", style: `--rows:${Math.ceil(options.length / 2)}` });
+  const slots = h("ol", { class: "slots", "aria-live": "polite" }), rows = h("ul", { class: "options" });
+  /* A long list starts with the soonest few, unless a date further down is already picked. */
+  let shown = options.length > 8 && !options.slice(6).some((f) => picks.includes(f.start_local)) ? 6 : options.length;
+  const more = shown < options.length && h("button", { type: "button", class: "btn btn-soft", onclick: () => { const next = shown; shown = options.length; draw(); more.remove(); rows.querySelectorAll("button")[next].focus(); } }, `Show ${options.length - shown} more dates`);
 
   /* A set date to tap. */
   const option = ({ start_local: start, note }) => {
@@ -2081,12 +2084,12 @@ function datePicker(entry) {
   function draw() {
     use.disabled = !picks.length;
     use.textContent = ["Pick a date", "Use this date"][picks.length] ?? "Use these dates";
-    if (isList) rows.replaceChildren(...options.map(option)); else slots.replaceChildren(...RANKS.map(slot));
+    if (isList) { rows.style.setProperty("--rows", Math.ceil(shown / 2)); rows.replaceChildren(...options.slice(0, shown).map(option)); } else slots.replaceChildren(...RANKS.map(slot));
   }
   draw();
   return [
     h("p", { class: "ask" }, `Tap up to three ${isList ? "dates" : "days"}, favorite first.`),
-    isList ? h("div", { class: "picker" }, alike && h("p", { class: "cal-note" }, sharedNote(alike)), rows, use)
+    isList ? h("div", { class: "picker" }, alike && h("p", { class: "cal-note" }, sharedNote(alike)), rows, more, use)
       : h("div", { class: "picker split" }, calendar, h("div", { class: "picker-side" }, slots, use)),
   ];
 }
