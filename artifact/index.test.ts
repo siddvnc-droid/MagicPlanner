@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, namesDay, startDay, soFar, rescue, rating, openingLocal, dayState, dayFacts, choices, canChoose, asksDates, withPicks, settleDates, carryPicks, pickNotes };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, namesDay, ANY_DAY, startDay, soFar, rescue, rating, openingLocal, dayState, dayFacts, choices, canChoose, asksDates, withPicks, settleDates, carryPicks, pickNotes };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -556,6 +556,60 @@ describe("choosing dates", () => {
     expect(text).not.toContain("When:");
   });
 
+  /** What someone flexible is told to do: each step that books, when it's for, and the advice with it. */
+  const anyDay = (dates: Record<string, unknown> = {}, changes: Record<string, unknown> = {}, at = NOW.toISOString()) => {
+    const plan = undated(dates, [], { flexible: true, ...changes }), now = new Date(at).getTime(), made = page.withPicks(plan, now);
+    expect([plan.flexible, page.asksDates(plan, now), made.main_event, made.steps[0].title]).toEqual([true, false, null, "Create an account"]);
+    return made.steps.filter((s: Step) => s.advice !== undefined).map((s: Step) => [s.title, s.reminder?.start_local ?? s.timing, s.advice]);
+  };
+
+  it("gives someone flexible the next chance to book, and the one after that once it has gone", () => {
+    expect(anyDay()).toEqual([["Book for Mon, Jan 11", "2026-12-27T09:00", "That's the next day to open. If you miss it, try again the day after. Sooner days are likely full, but check for cancellations."]]);
+    expect(anyDay({}, {}, "2026-12-27T14:20:00Z")).toEqual([ // twenty minutes after it opened
+      ["Book Lumen & Vine on Tock", "now", "Booking is open through Mon, Jan 11, but sooner days are likely full."],
+      ["Book for Tue, Jan 12", "2026-12-28T09:00", "That's the next day to open. If you miss it, try again the day after."],
+    ]);
+    expect(anyDay({}, {}, "2026-12-27T15:30:00Z").map((s: string[]) => s.slice(0, 2))).toEqual([["Book for Tue, Jan 12", "2026-12-28T09:00"]]);
+  });
+
+  it("sends someone flexible to book now while days are left, with the next to open as a fallback", () => {
+    expect(anyDay({}, { demand: { lasts: "days" } })).toEqual([
+      ["Book Lumen & Vine on Tock", "now", "Booking is open through Sat, Jan 9, so see which days are left. The ones before Mon, Jan 4 are likely full."],
+      ["Book for Mon, Jan 11", "2026-12-27T09:00", "That's the next day to open. If you miss it, try again the day after."],
+    ]);
+    expect(anyDay({ opens: { rule: "open_now" } })).toEqual([["Book Lumen & Vine on Tock", "now", ""]]);
+    expect(anyDay({ opens: { rule: "unknown" } })).toEqual([["Book Lumen & Vine on Tock", "now", "I couldn't find when booking opens, so check now."]]);
+    expect(anyDay({ opens: { ...opens, rule: "once", on: "2026-12-01" } })).toEqual([["Look for a cancellation", "now", "Booking opened Tue, Dec 1, and it's usually gone right away."]]);
+  });
+
+  it("tells someone flexible when many days open together", () => {
+    const first = (rule: string, ahead: number | null, on: string | null, changes = {}) => anyDay({ opens: { ...opens, rule, ahead, on } }, changes)[0];
+    expect(first("once", null, "2027-01-15")).toEqual(["Book Lumen & Vine on Tock", "2027-01-15T09:00", "Every date opens at once, so have a few in mind."]);
+    expect(first("once", null, "2027-01-15", { demand: { lasts: "lottery" } })[2]).toBe("List as many dates as it lets you, for the best odds.");
+    expect(first("monthly", 1, "1").slice(0, 2)).toEqual(["Book for February", "2027-01-01T09:00"]);
+    expect(first("weekly", 1, "Monday").slice(0, 2)).toEqual(["Book for the week of Mon, Jan 4", "2026-12-28T09:00"]);
+    /* Mar 29, 30 and 31 all open on Feb 28, a month ahead, so the next try is the day after that. */
+    expect(anyDay({ opens: { ...opens, rule: "months_ahead", ahead: 1 } }, {}, "2027-02-28T10:00:00Z")[0].slice(0, 3)).toEqual(["Book for Mon, Mar 29", "2027-02-28T09:00", expect.stringContaining("try again the day after.")]);
+  });
+
+  it("doesn't offer days, or trip over them, when every one of them is closed", () => {
+    const shut = [{ closed: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] }, { from: "2027-01-31", until: "2027-02-01", closed: ["Sunday", "Monday"] }, { until: "2027-01-02", from: "2027-01-02", closed: ["2027-01-02"] }];
+    for (const dates of shut) {
+      const now = NOW.getTime(), plan = undated(dates, [], { flexible: true }), made = page.withPicks(plan, now);
+      expect([page.canChoose(plan, now), page.asksDates({ ...plan, flexible: false }, now), made.main_event, made.steps]).toEqual([false, false, null, plan.steps]);
+    }
+    expect(page.canChoose(undated({ from: "2027-01-31", until: "2027-02-02", closed: ["Sunday", "Monday"] }), NOW.getTime())).toBe(true); // the Tuesday is left
+  });
+
+  it("remembers that they're flexible, unless there are days picked or none to pick from", () => {
+    const plan = undated({}, [], { flexible: true });
+    expect(page.cleanPlan(JSON.parse(JSON.stringify(plan)), "x")).toEqual(plan);
+    expect([undated().flexible, undated({}, ["2027-01-29"], { flexible: true }).flexible, newPlan({ flexible: true }).flexible]).toEqual([false, false, false]);
+    expect(page.planToText(page.withPicks(plan, NOW.getTime()))).toContain("Your dates: flexible");
+    const free = page.withPicks(undated({}, [], { needs_booking: false, steps: [], recommendations: [{ pick: "Elm Park", why: "Free." }], flexible: true }), NOW.getTime());
+    expect([page.keyMoment(free, NOW.getTime()).kind, free.steps]).toEqual(["word", []]);
+  });
+
   it("comes back the same after being saved, and says so when every day has passed", () => {
     const plan = undated({ fixed: shows }, ["2027-01-30T19:30"], { others: ["Dinner at Elm Grill", ""] });
     expect(plan.others).toEqual(["Dinner at Elm Grill"]);
@@ -649,7 +703,12 @@ describe("the dial and the calendar", () => {
   it("knows whether a request leaves a day to ask about", () => {
     const named = (text: string) => page.namesDay(text, NOW, NY);
     for (const text of ["Dinner on March 20", "Sunrise hike this Saturday", "Brunch on Valentine’s Day", "Thanksgiving dinner in Boston", "Renew my passport", "A haircut as soon as possible"]) expect([text, named(text)]).toEqual([text, true]);
-    for (const text of ["Dinner at Lumen & Vine", "Hike Half Dome this summer", "Tromsø in February", "Some Friday in May", "Dinner around March 20", "Friday or Saturday", "The week of March 1"]) expect([text, named(text)]).toEqual([text, false]);
+    for (const text of ["Dinner at Lumen & Vine", "Hike Half Dome this summer", "Tromsø in February", "Some Friday in May", "Dinner around March 20", "Friday or Saturday", "The week of March 1", "Dinner any day but Sunday", "Lunch, just not on Friday"]) expect([text, named(text)]).toEqual([text, false]);
+  });
+
+  it("doesn't ask someone who has said any day would do", () => {
+    for (const text of ["Dinner at Lumen & Vine, any day", "Dinner, I'm flexible.", "Dinner whenever", "Dinner, flexible on dates", "Dinner any day works"]) expect([text, page.ANY_DAY.test(text)]).toEqual([text, true]);
+    for (const text of ["Dinner any day next week", "Dinner any day but Sunday", "A flexible yoga class", "Whenever Hamilton is on"]) expect([text, page.ANY_DAY.test(text)]).toEqual([text, false]);
   });
 
   it("opens the calendar at the day, month or season they named, or a week from now", () => {
@@ -719,7 +778,14 @@ describe("the prompt", () => {
   it("looks for the easiest way before any booking", () => {
     const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
     expect(prompt).toContain("set needs_booking to false, even where booking is possible");
-    expect(prompt.indexOf("If they can just turn up, find out")).toBeLessThan(prompt.indexOf("If it needs booking"));
+    expect(prompt.indexOf("\nIf they can just turn up:")).toBeGreaterThan(-1);
+    expect(prompt.indexOf("\nIf they can just turn up:")).toBeLessThan(prompt.indexOf("\nIf it needs booking"));
+  });
+
+  it("limits the searches, so the answer arrives before the research is cut off", () => {
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("You have six web searches in all.");
+    const edit = { plan: newPlan(), madeAt: NOW.getTime(), earlier: [], change: { date: "", people: 4, note: "" } };
+    expect(page.buildPrompt("REQUEST", NY, NOW, true, edit)).toContain("keep to three searches");
   });
 
   it("plans one activity at a time, and asks for the booking rule when no day was named", () => {
