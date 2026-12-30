@@ -122,11 +122,17 @@ svg{flex:none;display:block;fill:currentColor}
 /* the request, and the date picker */
 .slip,.picker{--focus:var(--link);max-width:760px;padding:10px;border-radius:20px;background:var(--raised);color:var(--ink);box-shadow:0 30px 70px -20px rgb(20 0 6/.6),0 2px 6px rgb(20 0 6/.2)}
 .slip textarea{display:block;width:100%;min-height:92px;max-height:320px;padding:14px 14px 8px;border:0;border-radius:12px;background:none;caret-color:var(--mark);resize:none;field-sizing:content;font-size:clamp(19px,2.6vw,23px);line-height:1.35;letter-spacing:-.012em}
-.slip textarea::placeholder,.input::placeholder{color:var(--ink-2);opacity:.88}
+.slip ::placeholder,.input::placeholder{color:var(--ink-2);opacity:.88}
 .slip textarea:focus{outline:none}
 .slip:focus-within{outline:2px solid rgb(255 255 255/.5);outline-offset:3px}
 .slip-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-left:14px}
 .slip-foot .hint{color:var(--ink-2);font-size:15px}
+.town{max-width:560px;margin-top:26px}
+.town label{display:block;padding:4px 6px 10px;font-weight:550}
+.town-row{display:flex;gap:8px}
+.town input:focus{outline:none;border-color:var(--ink-2)}
+.town .btn{flex:none;padding-inline:16px}
+.town~.actions{margin-top:14px}
 .cap-note{max-width:760px;margin-top:14px;padding:12px 16px;border-radius:12px;background:var(--glass)}
 
 /* below the field */
@@ -604,6 +610,7 @@ Plan = {
     "evidence": string,            // the fact this rests on, in one short sentence with its date or number: "Saturday tables were gone within an hour in three reports from this year."
     "url": string | null           // the page that says so
   } | null,
+  "needs_town": boolean,           // true if they need somewhere near them and didn't say where they are
   "others": [string],              // the other activities they named, each as a short request of its own: "Dinner at Lumen & Vine for 2"; usually an empty list
   "dates": {                       // what they choose a day from, as in "If they gave no exact day"; otherwise null
     "activity": string,            // what happens on the day, without naming one: "Dinner at Lumen & Vine"
@@ -624,7 +631,7 @@ Plan = {
       "rule": "days_ahead" | "months_ahead" | "monthly" | "weekly" | "blocks" | "once" | "open_now" | "unknown",
       "ahead": number | null,      // how many days, months or weeks before; null for the other rules
       "on": string | null,         // for "monthly", the day of the month: "15"; for "weekly", the weekday: "Monday"; for "once", the date: "YYYY-MM-DD"
-      "blocks": [{ "from": "YYYY-MM-DD", "until": "YYYY-MM-DD", "opens": "YYYY-MM-DD" }], // only for "blocks": each run of days, and the date its booking opens or opened
+      "blocks": [{ "from": "YYYY-MM-DD", "until": "YYYY-MM-DD", "opens": "YYYY-MM-DD", "closes": "YYYY-MM-DD" | null }], // only for "blocks": each run of days, the date its booking opens or opened, and the last day to apply, if there is one
       "time": "HH:mm" | null,      // the exact release minute; null if you couldn't find it
       "timezone": string           // IANA name of the zone that time is published in
     },
@@ -677,7 +684,7 @@ Plan = {
 /* A change in a few words, for Claude and for the page. */
 const fullDay = (day) => `${dayLabel(dayOf(day))}, ${day.slice(0, 4)}`;
 const peopleLabel = (n) => (n === 1 ? "1 person" : `${n} people`);
-const changeParts = ({ date, people, note }) => [date && fullDay(date), people && peopleLabel(people), note && `“${note}”`].filter(Boolean);
+const changeParts = ({ date, people, note, town }) => [date && fullDay(date), people && peopleLabel(people), town && `near ${town}`, note && `“${note}”`].filter(Boolean);
 
 /* What a change adds to the request: the change, and the open plan to rework so its research isn't redone. */
 function changeRequest({ plan, madeAt, earlier, change }, timeZone) {
@@ -691,7 +698,8 @@ ${changeParts(change).map((c) => `- ${c}`).join("\n")}
 This replaces anything above or in the plan that disagrees with it. Reply with the whole plan again, as if I had asked for this from the start:
 - Use my date and number of people exactly. If they can't work, say why in bottom_line and plan for the closest option that does.
 - Decide again whether it needs booking, as if from the start, and work out every booking date and reminder again from today's date, including whether booking is already open.
-- Reuse what the plan already established, with its links and sources, and keep to three searches: for what the change could affect, such as special rules for the new date, limits on group size or how fast that day goes, then for anything the plan left unverified or that may be out of date.
+${change.town ? "- The plan was made without knowing where I am, so research places near there afresh, with six searches at most."
+    : "- Reuse what the plan already established, with its links and sources, and keep to three searches: for what the change could affect, such as special rules for the new date, limits on group size or how fast that day goes, then for anything the plan left unverified or that may be out of date."}
 - Leave the rest as it is, including the date and number of people if I didn't change them. Don't mention the change itself.
 - If the plan has dates, I choose the days on the page. picks holds the ones I've chosen so far, and flexible means any day would do. Keep dates set unless I just named an exact day, and leave picks and flexible out of your answer. If it has none, it's for the day of its main_event, so dates stays null.
 - The plan may be missing some fields of the shape above. Fill in every one.
@@ -716,6 +724,8 @@ Ask yourself: if they just turned up, would they probably get to do it, there or
 - You can't tell: think about what being turned away would cost them. If they could easily go somewhere else nearby or come back another time, set it to false, and say in optional_booking when booking is worth it. If it has to be that place at that time, such as a birthday dinner for six, set it to true.
 
 If they named an activity and an area but no place, such as swimming or basketball in a town, they want to know where to go. Find the places nearby where they can just turn up, free public ones first. Anything that costs more or has to be reserved comes last, if at all.
+
+If what they want has to be near them, such as a haircut, a dentist or a dinner out, and they named no town or place, set needs_town to true and don't guess one. The page then asks for their town and has you plan again, so don't ask for it yourself. Use two searches at most, and give them what's true anywhere.
 
 Plan one activity at a time. If they named several, such as two restaurants and a show, plan only the first and put the rest in others, so they can plan each on its own. If they asked for a whole day or weekend, plan the one part most worth arranging ahead. What a single activity needs, such as flights for a trip, belongs in its steps.
 
@@ -791,8 +801,8 @@ Otherwise set dates. While you work, the page shows them a calendar, or a list i
   - "months_ahead": the same, counted in months, on the same day of the month.
   - "monthly": a whole calendar month opens at once, on day "on" of the month that is "ahead" months earlier. "On the 15th, for all of next month" is on "15" and ahead 1.
   - "weekly": a whole week, Monday to Sunday, opens at once, on weekday "on" of the week that is "ahead" weeks earlier.
-  - "blocks": days open in runs that aren't whole calendar months or weeks, such as arrivals from the 15th to the 14th, or a season released in parts. Work out every run that touches the time they named, or the next year if they named none, up to 12, and list each in blocks.
-  - "once": every day opens at the same moment, such as a season going on sale or a yearly lottery.
+  - "blocks": days open in runs that aren't whole calendar months or weeks, such as arrivals from the 15th to the 14th, or a season released in parts. It's also for every lottery, even a monthly or yearly one, because applications close too: one block for each draw, with closes. Work out every run that touches the time they named, or the next year if they named none, up to 12, and list each in blocks.
+  - "once": every day opens at the same moment, such as a season going on sale.
   - "open_now": every day they could pick can already be booked.
   - "unknown": none of these fits, or you couldn't find out. Say so in bottom_line.
 - closed, from and until keep them from picking a day that can't work, so note the closing days and the season. If tickets are on sale only up to some date, until is the last one the official seller has. The last date a reseller lists, or that you happened to see, isn't the last there is, so then leave until null and don't call it the end in bottom_line.
@@ -811,7 +821,7 @@ They want recommendations and tips, not steps. Never make up a booking step, a r
 - If the time they named is usually crowded, say so in bottom_line and, if a spot can be reserved, in optional_booking.
 - pro_tips are things that make it go better: when it gets busy, the rules when others are waiting, parking, the weather, what to bring, what to skip.
 - main_event is the day they named or, if they named none, the next one that suits, even when dates is set. It starts at the time they named or the best time to be there. Null if any day is as good as another, or if it only happens on a few set dates.
-- If where they are matters and they didn't say, don't guess a town. Keep the recommendations general, and say in bottom_line that adding a town will find places nearby.
+- If needs_town is true, keep the recommendations general.
 - steps is an empty list, and key_step, timing_source, timing_conflict, days_ahead, demand and summary are null.
 
 ## Your answer
@@ -882,7 +892,7 @@ function cleanOpens(o, venueZone) {
   const rule = pick(o?.rule, OPEN_RULES, "unknown"), timezone = cleanZone(o?.timezone), counted = COUNTED.includes(rule);
   const ahead = counted && num(o.ahead, -1) >= 0 ? num(o.ahead) : null;
   const on = { monthly: () => (parseInt(o.on) >= 1 && parseInt(o.on) <= 31 ? String(parseInt(o.on)) : null), weekly: () => cleanWeekday(o.on), once: () => cleanDay(o.on) }[rule]?.() ?? null;
-  const blocks = rule !== "blocks" ? [] : list(o.blocks).map((b) => ({ from: cleanDay(b?.from), until: cleanDay(b?.until), opens: cleanDay(b?.opens) })).filter((b) => b.from && b.opens && b.from <= b.until).slice(0, 24);
+  const blocks = rule !== "blocks" ? [] : list(o.blocks).map((b) => ({ from: cleanDay(b?.from), until: cleanDay(b?.until), opens: cleanDay(b?.opens), closes: cleanDay(b?.closes) })).filter((b) => b.from && b.opens && b.from <= b.until).slice(0, 24);
   const usable = (!counted || ahead !== null) && (on || !["monthly", "weekly", "once"].includes(rule)) && (blocks.length || rule !== "blocks");
   return { rule: usable ? rule : "unknown", ahead, on, blocks, time: cleanTime(o?.time), timezone: isValidTimeZone(timezone) ? timezone : venueZone };
 }
@@ -951,7 +961,7 @@ function cleanPlan(raw, request) {
     timing_conflict: str(p.timing_conflict),
     days_ahead: !dates && p.days_ahead > 0 ? num(p.days_ahead, null) : null,
     date_note: str(p.date_note),
-    needs_booking: booking,
+    needs_booking: booking, needs_town: p.needs_town === true,
     others: list(p.others).map(str).filter(Boolean).slice(0, 6),
     dates, picks, flexible: Boolean(dates && p.flexible === true && !picks.length),   // they said any day would do
     party_size: people,
@@ -1042,6 +1052,9 @@ function checkReleaseDay(plan, now) {
 /* The run of days one is released with, if booking opens a block at a time. */
 const blockOf = ({ blocks }, start) => blocks?.find((b) => b.from <= start.slice(0, 10) && start.slice(0, 10) <= b.until);
 
+const runOf = (block, day, last) => (!block ? "" : block.from.endsWith("-01") && isoDay(dayOf(block.until) + DAY_MS) === shiftMonth(block.from, 1) ? MONTHS[block.from.slice(5, 7) - 1]
+  : `${dayLabel(dayOf(day))} to ${dayLabel(dayOf(block.until < last ? block.until : last))}`);
+
 /* When booking for a day opens, on the clock where that's announced, or "" if it isn't known. */
 function openingLocal({ rule, ahead, on, time, blocks }, start) {
   const day = start.slice(0, 10), monday = dayOf(day) - ((new Date(dayOf(day)).getUTCDay() + 6) % 7) * DAY_MS;
@@ -1058,7 +1071,8 @@ function openingLocal({ rule, ahead, on, time, blocks }, start) {
 
 /*
  * Whether a day can still be had: "open", "opens" later, or "unknown". One that has been open for
- * longer than bookings there usually last is "late", because it has probably gone.
+ * longer than bookings there usually last is "late", because it has probably gone, and so is one whose
+ * lottery has closed. "closes" is the last day to apply, if there is one.
  */
 const LASTS_DAYS = { sold_out: 0, minutes: 1 / 24, hours: 1, days: 7 };
 function dayState({ dates, demand, needs_booking }, start, now) {
@@ -1066,7 +1080,9 @@ function dayState({ dates, demand, needs_booking }, start, now) {
   if (dates.opens.rule === "open_now") return { state: "open" };
   const at = zonedTimeToUtc(openingLocal(dates.opens, start), dates.opens.timezone);
   if (!at) return { state: "unknown" };
-  if (at > now) return { state: "opens", at };
+  const closes = blockOf(dates.opens, start)?.closes ?? undefined;
+  if (at > now) return { state: "opens", at, closes };
+  if (closes) return { state: zonedTimeToUtc(`${isoDay(dayOf(closes) + DAY_MS)}T00:00`, dates.opens.timezone) > now ? "open" : "late", at, closes };
   return { state: !dates.fixed.length && now - at > LASTS_DAYS[demand?.lasts] * DAY_MS ? "late" : "open", at };
 }
 
@@ -1098,8 +1114,11 @@ const pickEvents = ({ dates, picks, party_size }) => picks.map((start) => {
   };
 });
 
+/* The last day to apply. The hour is rarely given, so it's a day's work, not a moment. */
+const applyBy = (closes) => `Apply by ${dayLabel(dayOf(closes))}, when it closes.`, closedOn = (closes) => `Applications closed ${dayLabel(dayOf(closes))}.`;
+
 /* Booking, in words that suit what's being booked: what to do, and how to say when it can be done. */
-const bookingWords = ({ demand, category }) => (demand?.lasts === "lottery" ? { act: "Apply", opens: "The lottery opens", open: "The lottery is open", when: "the lottery opens", now: "Open now", gone: "Likely closed" }
+const bookingWords = ({ demand, category }) => (demand?.lasts === "lottery" ? { act: "Apply", opens: "The lottery opens", open: "The lottery is open", when: "the lottery opens", now: "Open now", gone: "Closed" }
   : category === "tickets" ? { act: "Get tickets", opens: "Tickets go on sale", open: "Tickets are on sale", when: "tickets go on sale", now: "On sale now", gone: "Likely sold out" }
   : { act: "Book", opens: "Booking opens", open: "Booking is open", when: "booking opens", now: "Bookable now", gone: "Likely full" });
 
@@ -1107,10 +1126,10 @@ const bookingWords = ({ demand, category }) => (demand?.lasts === "lottery" ? { 
 function openingGroups(plan, ranks, now) {
   const groups = new Map();
   for (const rank of ranks) {
-    const { state, at } = dayState(plan, plan.picks[rank], now), when = state === "opens" ? at.getTime() : 0;
-    groups.set(when, [...(groups.get(when) ?? []), { rank, state }]);
+    const { state, at, closes } = dayState(plan, plan.picks[rank], now), when = state === "opens" ? at.getTime() : state === "late" && closes ? -1 : 0;   // one that has closed isn't worth trying first
+    groups.set(when, [...(groups.get(when) ?? []), { rank, state, closes }]);
   }
-  return [...groups].sort(([a], [b]) => a - b).map(([when, group]) => ({ when, ranks: group.map((x) => x.rank), late: group.every((x) => x.state === "late"), unsure: group[0].state === "unknown" }));
+  return [...groups].sort(([a], [b]) => a - b).map(([when, group]) => ({ when, ranks: group.map((x) => x.rank), late: group.every((x) => x.state === "late"), unsure: group[0].state === "unknown", closes: group[0].closes }));
 }
 
 /*
@@ -1120,7 +1139,7 @@ function openingGroups(plan, ranks, now) {
  */
 function bookingStep(plan, key, link, groups, i) {
   const { dates, picks, demand, category } = plan, words = bookingWords(plan);
-  const { when, ranks: [rank, ...rest], late, unsure } = groups[i], { free_cancel: free, cancel_hours: hours, opens } = dates;
+  const { when, ranks: [rank, ...rest], late, unsure, closes } = groups[i], { free_cancel: free, cancel_hours: hours, opens } = dates;
   const names = (ranks, joint) => ranks.map((x) => pickLabel(dates, picks[x])).join(joint), name = names([rank]);
   const dayAt = (x) => zonedTimeToUtc(picks[x], dates.timezone).getTime(), openingDay = (x) => dayLabel(dayOf(openingLocal(opens, picks[x])));
   const heldUntil = (x) => dayAt(x) - (free === false ? 0 : (hours ?? 24) * 3600000);   // a day's notice is usual, if the rule wasn't found
@@ -1129,11 +1148,12 @@ function bookingStep(plan, key, link, groups, i) {
   const { x: rival, when: rivalOpens, inTime: isNet } = better.find((b) => b.inTime) ?? better[0] ?? {};
   const spare = free === false ? [] : sooner.filter((x) => x > rank && heldUntil(x) > when);
   const isLottery = demand?.lasts === "lottery";
-  const next = rest.length > 0 && (isLottery ? `If you can list more than one date, add ${names(rest, ", then ")}.`
+  const next = rest.length > 0 && !(late && closes) && (isLottery ? `If you can list more than one date, add ${names(rest, ", then ")}.`
     : `If ${late ? "there isn't one" : category === "tickets" ? "it's sold out" : "it's gone"}, try ${names(rest, ", then ")}.`);
   const waits = rival !== undefined && !isNet && `Your ${RANKS[rival].toLowerCase()}, ${names([rival])}, doesn't open until ${openingDay(rival)}, ${rivalOpens < dayAt(rank) ? `${hours === null ? "probably " : ""}too late to cancel this one for free` : "after this day has passed"}. Skip this one if you'd rather wait.`;
   const advice = [
-    late && `Booking opened ${openingDay(rank)}, and it's ${LASTS[demand.lasts][1].toLowerCase()}.`,
+    late && (closes ? closedOn(closes) : `Booking opened ${openingDay(rank)}, and it's ${LASTS[demand.lasts][1].toLowerCase()}.`),
+    !late && closes && applyBy(closes),
     unsure && `I couldn't find when ${words.when}, so check now.`,
     next, waits,
     isNet && `Your ${RANKS[rival].toLowerCase()}, ${names([rival])}, opens later${free ? ", so book this as a safety net. Cancel it if you get a day you like better."
@@ -1141,11 +1161,11 @@ function bookingStep(plan, key, link, groups, i) {
     isNet && free && hours > 0 && `That's free until ${hours > 48 && hours % 24 === 0 ? count(hours / 24, "day") : count(hours, "hour")} before.`,
   ].filter(Boolean).join(" ");
   const others = [have.length > 0 && `Skip this if you already have ${names(have, " or ")}.`, spare.length > 0 && `If you get this, cancel ${names(spare, " or ")}.`].filter(Boolean).join(" ");
-  const url = bookingLink(link ?? key.link_url, picks[rank], plan.party_size), label = late ? `Look for a cancellation on ${name}` : `${key.title} for ${name}`;
+  const url = bookingLink(link ?? key.link_url, picks[rank], plan.party_size), label = late ? `Look for ${closes ? "another way in for" : "a cancellation on"} ${name}` : `${key.title} for ${name}`;
   return {
     title: late ? label : `${words.act} for ${name}`, label, note: RANKS[rank] + (isNet && free ? ", as a safety net" : ""), detail: late ? "" : key.detail, advice, others,
-    timing: when ? "scheduled" : "now", when_label: when ? "" : "Now", link_url: url, link_label: key.link_label,
-    reminder: when ? {
+    timing: when > 0 ? "scheduled" : "now", when_label: when > 0 ? "" : "Now", link_url: url, link_label: key.link_label,
+    reminder: when > 0 ? {
       title: label, start_local: openingLocal(opens, picks[rank]), timezone: opens.timezone, duration_minutes: 15, location: null, url,
       description: [others, key.detail, advice].filter(Boolean).join(" "),
       exact_time: Boolean(opens.time) && !isLottery,
@@ -1172,24 +1192,24 @@ function anyDay(plan, now) {
   if (!plan.needs_booking) return { ...plan, main_event: null };
   const { at, key } = bookingPlace(plan), { isList, isRolling, days, last, isOff, stateOf, words } = dayFacts(plan, now, timezone);
   const having = (state) => days.filter((day) => stateOf(day).state === state), name = (day) => dayLabel(dayOf(day)), say = (...parts) => parts.filter(Boolean).join(" ");
-  const open = having("open"), late = having("late"), unsure = having("unknown").length > 0, [next] = having("opens"), canBook = open.length > 0 || unsure, gone = words.gone.toLowerCase();
-  const odds = lasts === "lottery" && "List as many dates as it lets you, for the best odds.", steps = [];
+  const open = having("open"), late = having("late"), [next] = having("opens"), unsure = !open.length && !next && having("unknown").length > 0, canBook = open.length > 0 || unsure, gone = words.gone.toLowerCase();
+  const odds = lasts === "lottery" && "List as many dates as it lets you, for the best odds.", steps = [], closing = (day) => stateOf(day).closes, by = (day) => closing(day) && applyBy(closing(day));
   if (canBook || !next) steps.push({
-    ...key, title: canBook ? key.title : "Look for a cancellation", detail: canBook ? key.detail : "", timing: "now", when_label: "Now", reminder: null,
-    advice: say(odds, unsure && `I couldn't find when ${words.when}, so check now.`,
+    ...key, title: canBook ? key.title : closing(late.at(-1)) ? "Look for another way in" : "Look for a cancellation", detail: canBook ? key.detail : "", timing: "now", when_label: "Now", reminder: null,
+    advice: say(open.length > 0 && by(open[0]), canBook && odds, unsure && `I couldn't find when ${words.when}, so check now.`,
       !odds && open.length > 0 && (next || (isRolling && last === dates.until)) && `${words.open} through ${name(open.at(-1))}, ${late.length > 0 && open.length === 1 ? `but sooner days are ${gone}` : "so see which days are left"}.`,
       late.length > 0 && open.length > 1 && `The ones before ${name(open[0])} are ${gone}.`,
-      !canBook && `${words.opens.replace(/open?s?$/, "opened")} ${name(openingLocal(opens, late[0]))}, and it's ${lasts === "sold_out" ? "sold out" : LASTS[lasts][1].toLowerCase()}.`),
+      !canBook && (closing(late.at(-1)) ? closedOn(closing(late.at(-1))) : `${words.opens.replace(/open?s?$/, "opened")} ${name(openingLocal(opens, late[0]))}, and it's ${lasts === "sold_out" ? "sold out" : LASTS[lasts][1].toLowerCase()}.`)),
   });
   if (next) {
-    const isLead = !steps.length, one = name(next), what = { monthly: MONTHS[next.slice(5, 7) - 1], weekly: `the week of ${one}`, blocks: `${one} to ${name([blockOf(opens, next)?.until, last].sort()[0])}`, once: "" }[opens.rule] ?? one, label = key.title + (what && ` for ${what}`);
+    const isLead = !steps.length, one = name(next), what = { monthly: MONTHS[next.slice(5, 7) - 1], weekly: `the week of ${one}`, blocks: runOf(blockOf(opens, next), next, last), once: "" }[opens.rule] ?? one, label = key.title + (what && ` for ${what}`);
     const opening = openingLocal(opens, next), isLater = (day) => !isOff(day) && openingLocal(opens, day) > opening;
     let after = isList ? days.find(isLater) : next;   // the first day that opens after that one, for another try
     while (!isList && after <= last && !isLater(after)) after = isoDay(dayOf(after) + DAY_MS);
     const gap = after && (isList || after <= last) ? (dayOf(openingLocal(opens, after)) - dayOf(opening)) / DAY_MS : 0;
-    const advice = say(odds || { monthly: "The whole month opens at once, so have a few days in mind.", weekly: "The whole week opens at once, so have a few days in mind.", blocks: "They all open at once, so have a few days in mind.", once: "Every date opens at once, so have a few in mind." }[opens.rule]
+    const advice = say(by(next), odds || { monthly: "The whole month opens at once, so have a few days in mind.", weekly: "The whole week opens at once, so have a few days in mind.", blocks: "They all open at once, so have a few days in mind.", once: "Every date opens at once, so have a few in mind." }[opens.rule]
       || say(`That's the next ${isList ? "one" : "day"} to open.`, gap > 0 && `If you miss it, try again ${gap === 1 ? "the day after" : `${gap} days later`}.`),
-    isLead && late.length > 0 && `Sooner days are ${gone}, but check for cancellations.`);
+    isLead && late.length > 0 && `Sooner days are ${gone}${closing(late[0]) ? "" : ", but check for cancellations"}.`);
     steps.push({
       ...key, title: what ? `${words.act} for ${what}` : key.title, label, note: isLead ? "" : "If nothing's left", detail: isLead ? key.detail : "", link_url: isLead ? key.link_url : null, advice, timing: "scheduled", when_label: "",
       reminder: { title: label, start_local: opening, timezone: opens.timezone, duration_minutes: 15, location: null, url: key.link_url, description: say(key.detail, advice), exact_time: Boolean(opens.time) && !odds },
@@ -1391,7 +1411,7 @@ function dayFacts(plan, now, tz) {
   const isOff = (x) => (isList ? !options.some((f) => f.start_local === x) : x < first || x > last || isClosed(dates, x));
   const stateOf = (x) => (seen[x] ??= dayState(plan, isList ? x : `${x}T${dates.time}`, now));
   const opens = ({ at }) => shortDay(at, tz) + (time ? `, ${clock(at, tz).replace(" ", "\u00a0")}` : "");
-  const others = { open: words.now, late: words.gone, unknown: `Check when ${words.when}` };
+  const others = { open: words.now, late: words.gone, unknown: `Check when ${words.when}` }, about = ({ state, closes }) => (state === "open" && closes ? `Closes ${dayLabel(dayOf(closes)).split(", ")[1]}` : others[state]);
   /* Later days open later, so looking along to the first that isn't open yet finds every kind there is. */
   const days = options.map((f) => f.start_local);
   let best = null;
@@ -1403,9 +1423,9 @@ function dayFacts(plan, now, tz) {
     if (!isRolling || state === "opens") break;
   }
   const found = days.map(stateOf), [one] = found, kinds = new Set(found.map((x) => x.state)), isAlike = kinds.size === 1 && (one.state !== "opens" || found.every((x) => +x.at === +one.at));
-  const forAll = { free: () => "No booking needed", opens: () => `${words.opens} ${opens(one)}`, open: () => `${words.open} for all of these`, late: () => `Opened a while ago, so ${words.gone.toLowerCase()}`, unknown: () => `Couldn't find when ${words.when}` };
+  const forAll = { free: () => "No booking needed", opens: () => `${words.opens} ${opens(one)}`, open: () => `${words.open} for all of these`, late: () => (one.closes ? closedOn(one.closes) : `Opened a while ago, so ${words.gone.toLowerCase()}`), unknown: () => `Couldn't find when ${words.when}` };
   return {
-    dates, isList, isRolling, today, first, last, options, days, best, words, isOff, stateOf, opens, others,
+    dates, isList, isRolling, today, first, last, options, days, best, words, isOff, stateOf, opens, others, about,
     kinds: kinds.size > 1 ? kinds : new Set(),
     sayEach: isRolling || !isAlike,
     note: !isAlike ? "" : isRolling && one.state === "opens" ? `Tap a day to see when ${words.when}` : forAll[one.state](),
@@ -1433,8 +1453,9 @@ const planDay = (plan) => plan.main_event?.start_local.slice(0, 10) ?? "";
  * only the fields that were changed are checked.
  */
 function checkChange(plan, change, was) {
-  const day = change.date || (change.note || was.dates ? "" : planDay(was)), got = planDay(plan);
-  const people = change.people || (change.note ? 0 : was.party_size);
+  const isLoose = change.note || change.town;   // it could have moved the rest too
+  const day = change.date || (isLoose || was.dates ? "" : planDay(was)), got = planDay(plan);
+  const people = change.people || (isLoose ? 0 : was.party_size);
   plan.party_size ??= people || null;
   plan.date_note = [
     plan.date_note,
@@ -1510,7 +1531,7 @@ const startFrom = (el) => { if (document.hasFocus()) el.focus({ preventScroll: t
 const input = $("plan-input"), sheet = $("sheet");
 const userTz = (() => { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; return isValidTimeZone(tz) ? tz : "UTC"; })();
 const calm = matchMedia("(prefers-reduced-motion:reduce)");
-const RECENT_KEY = "magic-planner:recent-plans";
+const RECENT_KEY = "magic-planner:recent-plans", TOWN_KEY = "magic-planner:town";
 let view = "home";
 let current = null;        // the open plan: { id, plan, meta }
 let before = null;         // the open plan as it was before its last change, for Undo
@@ -2074,15 +2095,15 @@ function keyTime(plan, tz) {
 const mapsUrl = (kind, params) => `https://www.google.com/maps/${kind}/?${new URLSearchParams({ api: 1, ...params })}`;
 
 /* With nothing to book: put the day in the calendar, and find the way there. When the plan is a choice of places, that's the first one, or a map if none could be named. */
-function visitButtons(plan, main, tz) {
+function visitButtons(plan, main, tz, asksTown) {
   const ahead = main && main.start.getTime() >= Date.now(), top = firstPlace(plan)?.location;
   const destination = plan.map_search ? top : main?.event.location || top;
   const noPlace = !destination && plan.map_search; // finding one comes before putting the day in the calendar
   const way = noPlace ? ["See places nearby", mapsUrl("search", { query: plan.map_search })] : destination && ["Get directions", mapsUrl("dir", { destination })];
   const buttons = [
-    ahead && calendarButton(main, bigDayOptions(plan, tz), noPlace ? "btn-glass" : "btn-light"),
+    ahead && calendarButton(main, bigDayOptions(plan, tz), noPlace || asksTown ? "btn-glass" : "btn-light"),
     !main && canChoose(plan, Date.now()) && h("button", { type: "button", class: "btn btn-glass", onclick: askDates }, icon("calendar", 19), "Pick a day"),
-    way && linkButton(ahead && !noPlace ? "btn-glass" : "btn-light", way[1], way[0]),
+    way && linkButton((ahead && !noPlace) || asksTown ? "btn-glass" : "btn-light", way[1], way[0]),
   ].filter(Boolean);
   if (noPlace) buttons.reverse();
   return buttons.length ? h("div", { class: "actions" }, buttons) : null;
@@ -2102,6 +2123,20 @@ function row(key, { when, title, note, isKey, split, open }, ...body) {
 const section = (title, ...body) => h("section", { class: "section" }, h("h2", {}, title), h("div", {}, body));
 
 /* While days are still being chosen, the calendar takes the place of the plan's lead and steps. */
+/* Asks where they are when the plan would be better for knowing, and has Claude plan again for there. The answer is kept for the next plan that asks. */
+function townForm(plan, meta) {
+  let last = "";
+  try { last = localStorage.getItem(TOWN_KEY) ?? ""; } catch {}
+  const town = h("input", { class: "input", id: "town", type: "text", autocomplete: "address-level2", maxlength: 80, placeholder: "Town or city", value: last || null });
+  return h("form", { class: "slip town", onsubmit: (e) => {
+    e.preventDefault();
+    const name = town.value.trim();
+    if (name.length < 2) { town.focus(); return; }
+    try { localStorage.setItem(TOWN_KEY, name); } catch {}
+    makePlan(meta.prompt || plan.title, { change: { town: name } });
+  } }, h("label", { for: "town" }, "Which town are you in?"), h("div", { class: "town-row" }, town, h("button", { type: "submit", class: "btn btn-solid" }, "Find places")));
+}
+
 function renderPlan(entry, stay = false) {
   const { meta } = entry, tz = meta.timezone, now = Date.now(), picking = picker !== null, plan = picking ? entry.plan : withPicks(entry.plan, now);
   const main = resolveEvent(plan.main_event), src = plan.timing_source;
@@ -2111,6 +2146,7 @@ function renderPlan(entry, stay = false) {
   const top = plan.map_search && firstPlace(plan);
   const heading = keyStep && !isOver ? keyStep.label ?? keyStep.title : main && (isOver || booking || plan.days || !plan.best_time) ? main.event.title : booking ? "" : "Best time to go";
 
+  const asksTown = plan.needs_town && !isOver && available;
   const addsDay = canAddDay(plan) && !isOver && main.start.getTime() >= now, oneOf = plan.days?.length > 1 ? dayLabel(dayOf(main.event.start_local)) : undefined;   // one of the days they'd be happy with
   const addDay = addsDay ? (look) => calendarButton(main, bigDayOptions(plan, tz), look, oneOf, oneOf && `Add ${oneOf} to calendar`) : undefined;
 
@@ -2154,7 +2190,8 @@ function renderPlan(entry, stay = false) {
       !keyStep && !booking && plan.best_time && main && !/\d:\d\d|\d ?[ap]m/i.test(plan.best_time) && h("p", { class: "fine" }, plan.best_time), // the time itself is already in large type above
       !isOver && top && !heading.includes(top.pick) && h("p", { class: "when" }, h("span", {}, "Top pick: "), top.pick),
       !isOver && keyStep?.advice && h("p", { class: "advice" }, keyStep.advice),
-      !isOver && (keyStep ? stepButtons(keyStep, tz, ["btn-light", "btn-glass"], addDay) : visitButtons(plan, main, tz)),
+      asksTown && townForm(plan, meta),
+      !isOver && (keyStep ? stepButtons(keyStep, tz, [asksTown ? "btn-glass" : "btn-light", "btn-glass"], addDay) : visitButtons(plan, main, tz, asksTown)),
       addsDay && h("p", { class: "fine" }, "It's added as “not booked yet”, so rename it once you have the booking."),
       keyStep?.reminder?.exact_time && resolveEvent(keyStep.reminder).start.getTime() >= now && h("p", { class: "fine" }, `The calendar event starts ${LEAD_MINUTES} minutes early so you're ready.`)],
     staleNotice(entry),
@@ -2376,7 +2413,7 @@ function datePicker(tz, at = null) {
       if (!day) return h("li", { class: "slot empty" }, h("span", { class: "place", "aria-hidden": "true" }, PLACES[i]), h("span", { class: "sr-only" }, `${RANKS[i]}: not picked yet`));
       const label = dayLabel(dayOf(day)), [weekday, date] = label.split(", "), x = facts?.sayEach && facts.stateOf(day);
       const li = h("li", { class: "slot" }, h("span", { class: "place" }, PLACES[i]), h("b", {}, h("span", { class: "weekday" }, `${weekday}, `), date),
-        x ? h("small", {}, x.state === "opens" ? ["Opens ", dayLabel(wallTime(x.at, tz)).split(", ")[1], facts.dates.opens.time && h("span", { class: "wide" }, `, ${clock(x.at, tz).replace(" ", "\u00a0")}`)] : facts.others[x.state])
+        x ? h("small", {}, x.state === "opens" ? ["Opens ", dayLabel(wallTime(x.at, tz)).split(", ")[1], facts.dates.opens.time && h("span", { class: "wide" }, `, ${clock(x.at, tz).replace(" ", "\u00a0")}`)] : facts.about(x))
           : !facts && h("small", { class: "wait", "aria-hidden": "true" }, h("i"), "\u00a0"),
         h("button", { type: "button", class: "slot-off", "aria-label": `Take off ${label}`, onclick: () => { toggle(day); month.redraw(); (slots.querySelector("button") ?? month.querySelector('[tabindex="0"]')).focus({ preventScroll: true }); } }, icon("close", 13)));
       li.style.setProperty("--n", i);
@@ -2402,9 +2439,9 @@ function datePicker(tz, at = null) {
   }
 
   function dateList() {
-    const { options, sayEach, stateOf, opens, others, note: alike } = facts;
+    const { options, sayEach, stateOf, opens, about, note: alike } = facts;
     const rows = options.map(({ start_local: start, note }) => {
-      const [weekday, day, time] = pickLabel(facts.dates, start).split(", "), x = stateOf(start), more = [note, sayEach && (x.state === "opens" ? `Opens ${opens(x)}` : others[x.state])].filter(Boolean).join(". ");
+      const [weekday, day, time] = pickLabel(facts.dates, start).split(", "), x = stateOf(start), more = [note, sayEach && (x.state === "opens" ? `Opens ${opens(x)}` : about(x))].filter(Boolean).join(". ");
       const place = h("span", { class: "rank", "aria-hidden": "true" }), order = h("span", { class: "sr-only" }), button = h("button", { type: "button", class: "option", "data-start": start, onclick: () => toggle(start) }, place, h("span", {}, h("b", {}, `${weekday}, ${day}`), ` ${time}`, more && h("small", {}, more), order));
       return { item: h("li", {}, button), button, update() {
         const at = picks.indexOf(start) + 1;

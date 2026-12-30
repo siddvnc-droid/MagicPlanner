@@ -363,6 +363,20 @@ describe("choosing dates", () => {
     expect([rule(blocks), rule([]), rule(null), rule([{ from: "2027-06-14", until: "2027-05-15", opens: "2027-01-15" }]), rule([{ from: "2027-05-15", until: "2027-06-14" }])]).toEqual(["blocks", "unknown", "unknown", "unknown", "unknown"]);
   });
 
+  it("says by when to apply to a lottery, and never sends anyone to one that has closed", () => {
+    const blocks = [{ from: "2027-03-01", until: "2027-03-31", opens: "2026-11-01", closes: "2026-11-30" }, { from: "2027-04-01", until: "2027-04-30", opens: "2026-12-01", closes: "2026-12-31" }, { from: "2027-05-01", until: "2027-05-31", opens: "2027-01-01", closes: "2027-01-31" }];
+    const plan = (picks: string[], more: Record<string, unknown> = {}) => undated({ from: null, until: null, closed: [], opens: { ...opens, rule: "blocks", ahead: null, blocks } }, picks, { demand: { lasts: "lottery", odds: 5 }, ...more });
+    const steps = (made: unknown, at: string) => page.withPicks(made, Date.parse(at)).steps.map((s: Record<string, unknown>) => [s.title, s.timing, s.advice]).filter(([title]: string[]) => /for|way in|Tock/.test(title));
+    const picked = plan(["2027-03-10", "2027-04-08", "2027-05-05"]), before = "2026-12-28T15:00:00Z", lastHour = "2027-01-01T04:30:00Z", after = "2027-01-01T05:30:00Z";
+    const closed = (day: string, on: string) => [`Look for another way in for ${day}`, "now", `Applications closed ${on}.`], may = ["Apply for Wed, May 5", "scheduled", "Apply by Sun, Jan 31, when it closes."];
+    for (const at of [before, lastHour]) expect(steps(picked, at)).toEqual([closed("Wed, Mar 10", "Mon, Nov 30"), ["Apply for Thu, Apr 8", "now", "Apply by Thu, Dec 31, when it closes."], may]);
+    expect(steps(plan(["2027-04-08"]), after)[0]).toEqual(closed("Thu, Apr 8", "Thu, Dec 31"));
+    expect(steps(plan([], { flexible: true }), before).map(([title]: string[]) => title)).toEqual(["Book Lumen & Vine on Tock", "Apply for May"]);
+    const ends = plan([], { flexible: true });
+    Object.assign(ends.dates, { from: "2027-03-01", until: "2027-05-31" });
+    expect(steps(ends, "2027-02-02T15:00:00Z")[0]).toEqual(["Look for another way in", "now", "Applications closed Sun, Jan 31."]);
+  });
+
   it("opens Resy on the day and for the people it's for, not whatever day the link had", () => {
     const old = "https://resy.com/cities/charleston-sc/venues/husk?date=2026-12-02&seats=2", resy = (query: string) => `https://resy.com/cities/charleston-sc/venues/husk${query}`;
     expect(page.bookingLink(old, "2027-01-16T19:00", 4)).toBe(resy("?date=2027-01-16&seats=4"));
@@ -825,6 +839,16 @@ describe("the prompt", () => {
     expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("until is the last one the official seller has");
     const edit = { plan: newPlan(), madeAt: NOW.getTime(), earlier: [], change: { date: "", people: 4, note: "" } };
     expect(page.buildPrompt("REQUEST", NY, NOW, true, edit)).toContain("keep to three searches");
+  });
+
+  it("asks for the town when it matters, and researches afresh once it has one", () => {
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("set needs_town to true and don't guess one");
+    expect([page.cleanPlan({ ...rawPlan(), needs_town: true }, "x").needs_town, page.cleanPlan(rawPlan(), "x").needs_town, page.cleanPlan({ ...rawPlan(), needs_town: "no" }, "x").needs_town]).toEqual([true, false, false]);
+    const ask = (change: Record<string, unknown>) => page.buildPrompt("REQUEST", NY, NOW, true, { plan: newPlan(), madeAt: NOW.getTime(), earlier: [], change });
+    expect(ask({ town: "Holly Springs" })).toContain("near Holly Springs");
+    expect(ask({ town: "Holly Springs" })).toContain("six searches at most");
+    expect(ask({ town: "Holly Springs" })).not.toContain("three searches");
+    expect(ask({ town: "Holly Springs" })).toContain("Leave the rest as it is");
   });
 
   it("plans one activity at a time, and asks for the booking rule when no day was named", () => {
