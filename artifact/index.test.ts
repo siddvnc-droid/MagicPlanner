@@ -784,6 +784,7 @@ describe("the prompt", () => {
 
   it("limits the searches, so the answer arrives before the research is cut off", () => {
     expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("You have six web searches in all.");
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("until is the last one the official seller has");
     const edit = { plan: newPlan(), madeAt: NOW.getTime(), earlier: [], change: { date: "", people: 4, note: "" } };
     expect(page.buildPrompt("REQUEST", NY, NOW, true, edit)).toContain("keep to three searches");
   });

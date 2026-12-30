@@ -589,7 +589,7 @@ Plan = {
   "bottom_line": string,           // the one thing to know, one sentence of at most 20 words: "Tables open June 5 at 9:00 AM PT and last about an hour."
   "needs_booking": boolean,        // decided as in "First, find the easiest way": false whenever they could probably just turn up
   "category": "dining" | "tickets" | "travel" | "outdoors" | "activity" | "appointment" | "other",
-  "demand": {                      // how hard it is to get exactly what they asked for; null if needs_booking is false
+  "demand": {                      // how hard it is to get exactly what they asked for; null if needs_booking is false, or if there's nothing that could run out, such as an errand done by form or by mail
     "lasts": "minutes" | "hours" | "days" | "weeks" | "rarely_sells_out" | "sold_out" | "lottery" | "unknown",
                                    // how long it stays available once booking opens: "minutes" is snapped up on release, "hours" is gone the same day, "days" is under a week, "weeks" is a week or more, "rarely_sells_out" can usually be had at short notice, "sold_out" is already gone for their date
     "odds": number | null,         // for a lottery, the percent of applications that win, as published (22 means 22%); otherwise null
@@ -785,7 +785,7 @@ Otherwise set dates. While you work, the page shows them a calendar, or a list i
   - "once": every day opens at the same moment, such as a season going on sale or a yearly lottery.
   - "open_now": every day they could pick can already be booked.
   - "unknown": none of these fits, or you couldn't find out. Say so in bottom_line.
-- closed, from and until keep them from picking a day that can't work, so note the closing days and the season.
+- closed, from and until keep them from picking a day that can't work, so note the closing days and the season. If tickets are on sale only up to some date, until is the last one the official seller has. The last date a reseller lists, or that you happened to see, isn't the last there is, so then leave until null and don't call it the end in bottom_line.
 - free_cancel and cancel_hours matter because their second choice may open before their first, and they could hold it as a safety net. Note the cancellation rule if a page gives it, including any fee or deposit.
 - There is no day yet, so don't name one in title, bottom_line or the steps. bottom_line gives the rule: "Tables open 21 days ahead at 9:00 AM PT and last about an hour." It stays on the page once they've picked, or said that any day would do, so leave out which day to pick.
 - The key step is the booking. Its title says what to book and where, without a day, because the page adds that: "Book Lumen & Vine on Tock". Give it the direct link and no reminder. Another step has a reminder only if its date is the same whichever day they pick.
@@ -2102,8 +2102,9 @@ function renderPlan(entry, stay = false) {
   const seeChecks = () => { checks.open = true; scrollTo(checks); };
 
   const gauge = (level) => h("span", { class: "gauge", "aria-hidden": "true" }, [1, 2, 3, 4].map((n) => h("i", { class: n <= level ? "on" : null })));
+  const isErrand = booking && !plan.demand && !plan.dates;   // something to get done, with nothing that could run out
   const facts = (booking ? [
-    src?.rule && ["Booking rule", src.rule],
+    src?.rule && [isErrand ? "Timing" : "Booking rule", src.rule],
     src && ["Source", [link(src.url, src.name), src.official ? "" : " (not official)"]],
     rated && ["Demand", [rated.level > 0 && gauge(rated.level), rated.label, rated.fact && h("small", {}, rated.fact)]],
   ] : [["Booking", plan.optional_booking ? "Optional" : "Not needed"], ...plan.key_facts.slice(0, 3).map((f) => [f.label, f.value])]).filter(Boolean);
@@ -2195,14 +2196,14 @@ function renderPlan(entry, stay = false) {
     !picking && steps.length && section("Your steps", h("ol", { class: "rows steps" }, steps)),
     toPlan.length && section("Still to plan", h("ul", { class: "rows" }, toPlan.map((text) => h("li", {}, h("button", { type: "button", class: "example", onclick: () => planNext(text) }, text, icon("arrow-right", 18)))))),
     section("Good to know", h("div", { class: "rows" }, [
-      howItWorks.length && row("facts", { title: booking ? "How booking works" : "More details", note: moreFacts.slice(0, 3).map((f) => f.label).join(", "), split: true }, ...howItWorks),
+      howItWorks.length && row("facts", { title: isErrand ? "How it works" : booking ? "How booking works" : "More details", note: moreFacts.slice(0, 3).map((f) => f.label).join(", "), split: true }, ...howItWorks),
       extras.length && row("extras", { title: tips.length ? `${openTips.length ? "More tips" : "Tips"}${plan.backup_options.length ? " and backups" : ""}` : "If plans change", note: extras.join(", "), split: true },
         tips.length && h("ul", { class: "dots" }, tips.map((t) => h("li", {}, t))),
         tips.length && plan.backup_options.length && h("h3", {}, "If it doesn't work out"),
         plan.backup_options.length && h("ul", { class: "dots" }, plan.backup_options.map((b) => h("li", {}, h("strong", {}, link(b.url, b.name)), b.detail ? ` ${b.detail}` : null)))),
       checks,
     ].filter(Boolean))),
-    h("footer", { class: "foot" }, h("p", {}, booking ? "Booking rules change, so check the official page before the big moment." : "Hours and conditions change, so check before you go."), copyBtn),
+    h("footer", { class: "foot" }, h("p", {}, isErrand ? "Rules change, so check the official page before you start." : booking ? "Booking rules change, so check the official page before the big moment." : "Hours and conditions change, so check before you go."), copyBtn),
   ].filter(Boolean));
 }
 
