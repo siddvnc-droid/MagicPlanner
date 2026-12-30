@@ -558,6 +558,8 @@ function calendarEvent({ event, start, end }, { tz, bigDay = false, unbooked = f
     early && `The exact time is ${there}${here !== there ? ` (${here} for you)` : ""}. This event starts ${LEAD_MINUTES} minutes early so you can get ready.`,
     unbooked && "Not booked yet. Rename this event once you have the booking.",
     event.description,
+    event.expected && !event.description.includes(GUESSED) && GUESSED,
+    event.time_confirmed === false && "The start time isn't confirmed, so check it first.",
     url && !event.description.includes(url) && `Link: ${url}`,
     "Planned with Magic Planner",
   ].filter(Boolean).join("\n\n");
@@ -596,7 +598,9 @@ const SHAPE = `Event = {
   "description": string,           // what to do then and what to have ready, 1-4 short sentences
   "location": string | null,       // street address for the activity itself; null for reminders
   "url": string | null,            // the exact page to act on, from your research
-  "exact_time": boolean            // true when the minute matters, such as a booking release; the page then starts the calendar event 10 minutes early
+  "exact_time": boolean,           // true when the minute matters, such as a booking release; the page then starts the calendar event 10 minutes early
+  "expected": boolean,             // true for a date that isn't announced yet, which you worked out from last year's
+  "time_confirmed": boolean        // false if it starts at a set time, as a class or a show does, that you couldn't confirm; otherwise true
 }
 
 Plan = {
@@ -617,6 +621,7 @@ Plan = {
   "dates": {                       // what they choose a day from, as in "If they gave no exact day"; otherwise null
     "activity": string,            // what happens on the day, without naming one: "Dinner at Lumen & Vine"
     "time": "HH:mm",               // when it usually starts, 24-hour, on the venue's clock; for a meal, the time most people want
+    "time_confirmed": boolean,     // false if it runs to a timetable, as a class does, and you couldn't find its times; otherwise true
     "timezone": string,            // the venue's IANA name
     "duration_minutes": number,
     "location": string | null,     // the venue's street address
@@ -812,7 +817,7 @@ Otherwise set dates. While you work, the page shows them a calendar, or a list i
   - "once": every day opens at the same moment, such as a season going on sale.
   - "open_now": every day they could pick can already be booked.
   - "unknown": none of these fits, or you couldn't find out. Say so in bottom_line.
-  If booking opens around the same time each year and this year's date isn't announced yet, don't use "unknown". Work the date out from last year's, on the same weekday, and set expected to true. Then add a step with a reminder about a month before it to look up the real date.
+  If booking opens around the same time each year and this year's date isn't announced yet, don't use "unknown". Work the date out from last year's, on the same weekday, and set expected to true, there and in any reminder for it. Then add a step with a reminder about a month before it to look up the real date.
 - closed, from and until keep them from picking a day that can't work, so note the closing days and the season. If tickets are on sale only up to some date, until is the last one the official seller has. The last date a reseller lists, or that you happened to see, isn't the last there is, so then leave until null and don't call it the end in bottom_line.
 - free_cancel and cancel_hours matter because their second choice may open before their first, and they could hold it as a safety net. Note the cancellation rule if a page gives it, including any fee or deposit.
 - There is no day yet, so don't name one in title, bottom_line or the steps. bottom_line gives the rule: "Tables open 21 days ahead at 9:00 AM PT and last about an hour." It stays on the page once they've picked, or said that any day would do, so leave out which day to pick.
@@ -875,7 +880,8 @@ function cleanEvent(e) {
     location: str(e.location) || null,
     url: safeUrl(e.url),
     /* Plans saved earlier marked these moments with a short alarm instead. */
-    exact_time: typeof e.exact_time === "boolean" ? e.exact_time : e.alarm_minutes_before >= 1 && e.alarm_minutes_before <= 30,
+    exact_time: e.expected !== true && (typeof e.exact_time === "boolean" ? e.exact_time : e.alarm_minutes_before >= 1 && e.alarm_minutes_before <= 30),
+    expected: e.expected === true, time_confirmed: e.time_confirmed !== false,
   };
 }
 
@@ -916,7 +922,7 @@ function cleanDates(d) {
     .filter((f, i, all) => zonedTimeToUtc(f.start_local, timezone) && all.findIndex((x) => x.start_local === f.start_local) === i)
     .sort((a, b) => a.start_local.localeCompare(b.start_local)).slice(0, 20);
   return {
-    activity, time: cleanTime(d.time) ?? "12:00", timezone,
+    activity, time: cleanTime(d.time) ?? "12:00", time_confirmed: d.time_confirmed !== false, timezone,
     duration_minutes: Math.max(5, num(d.duration_minutes, 120)),
     location: str(d.location) || null,
     fixed, from: cleanDay(d.from), until: cleanDay(d.until),
@@ -955,6 +961,7 @@ function cleanPlan(raw, request) {
     title: str(s.title), detail: str(s.detail), timing: pick(s.timing, Object.keys(TIMING), "anytime"),
     when_label: str(s.when_label), link_url: linked(s.link_url), link_label: str(s.link_label) || null,
     reminder: dated(cleanEvent(s.reminder)), countdown: dates && s.countdown?.days > 0 ? { days: num(s.countdown.days, 1), time: cleanTime(s.countdown.time) } : null,
+    ...(s.reminder?.expected === true && { advice: GUESSED }),
   }));
   const recommendations = list(p.recommendations).map((x) => ({ pick: str(x?.pick), why: str(x?.why), location: str(x?.location), url: safeUrl(x?.url) })).filter((x) => x.pick).slice(0, 6);
   /* If Claude leaves this out, having recommendations means there's nothing to book. */
@@ -1112,7 +1119,7 @@ const canChoose = ({ dates }, now) => Boolean(dates && dates.fixed.length !== 1 
 const asksDates = (plan, now) => canChoose(plan, now) && !plan.picks.length && !plan.flexible && mattersWhen(plan.needs_booking, plan.dates);
 
 /* A picked day in a few words, with the time where there can be two on the same day. */
-const isAbout = ({ fixed }, start) => fixed.some((f) => f.start_local === start && !f.time_confirmed);
+const isAbout = ({ fixed, time_confirmed }, start) => !(fixed.length ? fixed.find((f) => f.start_local === start)?.time_confirmed ?? true : time_confirmed);
 const farYear = (ms) => (ms - Date.now() > 330 * DAY_MS ? `, ${new Date(ms).getUTCFullYear()}` : "");   // without it, April after next reads as the coming one
 const showsTime = ({ fixed }) => fixed.some((f) => f.time_confirmed) || new Set(fixed.map((f) => f.start_local.slice(0, 10))).size < fixed.length;   // a guessed time only helps to tell two on one day apart
 const pickLabel = (dates, start) => dayLabel(dayOf(start)) + farYear(dayOf(start)) + (showsTime(dates) ? `, ${isAbout(dates, start) ? "around " : ""}${clock(zonedTimeToUtc(start, "UTC"), "UTC")}` : "");
@@ -1122,7 +1129,7 @@ const pickEvents = ({ dates, picks, party_size }) => picks.map((start) => {
   const { note, url } = dates.fixed.find((f) => f.start_local === start) ?? {};
   return {
     title: note ? `${dates.activity}: ${note}` : dates.activity, start_local: start, timezone: dates.timezone, duration_minutes: dates.duration_minutes,
-    description: [party_size && `For ${peopleLabel(party_size)}.`, isAbout(dates, start) && "The start time isn't confirmed, so check your ticket."].filter(Boolean).join(" "), location: dates.location, url: url ?? null, exact_time: false,
+    description: party_size ? `For ${peopleLabel(party_size)}.` : "", location: dates.location, url: url ?? null, exact_time: false, time_confirmed: !isAbout(dates, start),
   };
 });
 
@@ -1182,7 +1189,7 @@ function bookingStep(plan, key, link, groups, i) {
     reminder: when > 0 ? {
       title: label, start_local: openingLocal(opens, picks[rank]), timezone: opens.timezone, duration_minutes: 15, location: null, url,
       description: [others, key.detail, advice].filter(Boolean).join(" "),
-      exact_time: Boolean(opens.time) && !isLottery && !opens.expected,
+      exact_time: Boolean(opens.time) && !isLottery && !opens.expected, expected: opens.expected,
     } : null,
   };
 }
@@ -1226,7 +1233,7 @@ function anyDay(plan, now) {
     isLead && late.length > 0 && `Sooner days are ${gone}${closing(late[0]) ? "" : ", but check for cancellations"}.`);
     steps.push({
       ...key, title: what ? `${words.act} for ${what}` : key.title, label, note: isLead ? "" : "If nothing's left", detail: isLead ? key.detail : "", link_url: isLead ? key.link_url : null, advice, timing: "scheduled", when_label: "",
-      reminder: { title: label, start_local: opening, timezone: opens.timezone, duration_minutes: 15, location: null, url: key.link_url, description: say(key.detail, advice), exact_time: Boolean(opens.time) && !odds && !opens.expected },
+      reminder: { title: label, start_local: opening, timezone: opens.timezone, duration_minutes: 15, location: null, url: key.link_url, description: say(key.detail, advice), exact_time: Boolean(opens.time) && !odds && !opens.expected, expected: opens.expected },
     });
   }
   return { ...plan, steps: [...plan.steps.slice(0, at), ...steps, ...plan.steps.slice(at + 1)], key_step: at + 1, main_event: null };
@@ -1270,10 +1277,10 @@ function keyMoment(plan, now) {
   const day = resolveEvent(plan.main_event), due = resolveEvent(step?.reminder);
   if (day && day.end.getTime() < now) return { kind: "over", at: day.start, zone: day.event.timezone, there: true };
   if (due && due.start.getTime() < now) return { kind: "now", was: due.start };
-  if (due) return { kind: "time", at: due.start, zone: due.event.timezone };
+  if (due) return { kind: "time", at: due.start, zone: due.event.timezone, isGuess: due.event.expected };
   if (step?.timing === "now") return { kind: "now" };
-  if (day && (!step || step.timing === "day_of")) return { kind: "time", at: day.start, zone: day.event.timezone, there: true };
-  return { kind: "word", word: step ? step.when_label || TIMING[step.timing] : plan.best_time || "Any time", at: day?.start, zone: day?.event.timezone, there: true };
+  if (day && day.event.time_confirmed !== false && (!step || step.timing === "day_of")) return { kind: "time", at: day.start, zone: day.event.timezone, there: true };
+  return { kind: "word", word: step ? step.when_label || TIMING[step.timing] : plan.best_time || (day ? "Check the time" : "Any time"), at: day?.start, zone: day?.event.timezone, there: true };
 }
 
 /* The next dated thing in a plan, for the list of saved plans. */
@@ -1473,12 +1480,12 @@ function dayFacts(plan, now, tz) {
 
 /* What to check about the days picked: a time that wasn't found, or a holiday with rules of its own. */
 function pickNotes({ dates, picks, flexible, category, demand, needs_booking }, step, tz) {
-  if (!needs_booking || !(picks.length || flexible)) return [];
+  if (!picks.length && !flexible) return [];
   const due = resolveEvent(step?.reminder), about = picks.filter((start) => isAbout(dates, start)).map((start) => dayLabel(dayOf(start)));
   return [
-    about.length > 0 && `I couldn't confirm the start time for ${[...new Set(about)].join(" or ")}. Check it before you book.`,
-    due && !dates.opens.time && demand?.lasts !== "lottery" && `I couldn't find the time booking opens, so this says ${clock(due.start, tz)}. Check the booking page the day before.`,
-    ...(category === "dining" ? picks : []).map((start) => [start, HOLIDAYS.find(([, month, date]) => +start.slice(5, 7) === month && +start.slice(8, 10) === date)?.[3]])
+    about.length > 0 && `I couldn't confirm the start time for ${[...new Set(about)].join(" or ")}. Check it before you ${needs_booking ? "book" : "go"}.`,
+    needs_booking && due && !dates.opens.time && demand?.lasts !== "lottery" && `I couldn't find the time booking opens, so this says ${clock(due.start, tz)}. Check the booking page the day before.`,
+    ...(needs_booking && category === "dining" ? picks : []).map((start) => [start, HOLIDAYS.find(([, month, date]) => +start.slice(5, 7) === month && +start.slice(8, 10) === date)?.[3]])
       .map(([start, name]) => name && `${dayLabel(dayOf(start))} is ${name}, when restaurants often have a set menu and a different booking date. Check the official page.`),
   ].filter(Boolean);
 }
@@ -2122,13 +2129,13 @@ function staleNotice({ meta }) {
 
 /* The moment a plan is about, as large as it matters: its time, "Now", or a few words when there's no time. */
 function keyTime(plan, tz) {
-  const now = Date.now(), { kind, at, zone, there, was, word } = keyMoment(plan, now), day = resolveEvent(plan.main_event);
+  const now = Date.now(), { kind, at, zone, there, was, word, isGuess } = keyMoment(plan, now), day = resolveEvent(plan.main_event);
   if (kind === "time" || kind === "over") {
     const shown = there ? zone : tz, [time, half] = clock(at, shown).split(/\s/);
     const elsewhere = there ? (clock(at, zone) === clock(at, tz) ? "" : zoneName(at, zone)) : venueTime(at, zone, tz);
     return [
       h("p", { class: "time" }, digits(time), h("small", {}, ` ${half}`)),
-      h("p", { class: "when" }, shortDay(at, shown), h("span", {}, kind === "over" ? " has passed" : at < now ? " happening now" : ` ${howSoon(at, now, shown)}`)),
+      h("p", { class: "when" }, isGuess && "Around ", shortDay(at, shown), h("span", {}, kind === "over" ? " has passed" : at < now ? " happening now" : ` ${howSoon(at, now, shown)}`)),
       elsewhere && h("p", { class: "fine" }, elsewhere),
     ];
   }
@@ -2235,7 +2242,7 @@ function renderPlan(entry, stay = false) {
     picking ? [pickerHeading(), picker.box] : [
       heading && h("h2", { class: "label" }, heading),
       ...(keyStep || main || !booking ? keyTime(plan, tz) : []),
-      !keyStep && !booking && plan.best_time && main && !/\d:\d\d|\d ?[ap]m/i.test(plan.best_time) && h("p", { class: "fine" }, plan.best_time), // the time itself is already in large type above
+      !keyStep && !booking && plan.best_time && main?.event.time_confirmed && !/\d:\d\d|\d ?[ap]m/i.test(plan.best_time) && h("p", { class: "fine" }, plan.best_time), // the time itself is already in large type above
       !isOver && top && !heading.includes(top.pick) && h("p", { class: "when" }, h("span", {}, "Top pick: "), top.pick),
       !isOver && keyStep?.advice && h("p", { class: "advice" }, keyStep.advice),
       asksTown && townForm(plan, meta),
@@ -2250,10 +2257,10 @@ function renderPlan(entry, stay = false) {
   const steps = plan.steps.map((s, i) => {
     const due = resolveEvent(s.reminder), there = due && venueTime(due.start, due.event.timezone, tz);
     /* The other days to book are on show, each with its own reminder to add. */
-    return h("li", {}, row(`step-${i}`, { when: due ? dayAndTime(due.start, tz) : [s.when_label || TIMING[s.timing]], title: s.title, note: s.note, isKey: i === keyIndex, open: Boolean(s.note) && i !== keyIndex },
+    return h("li", {}, row(`step-${i}`, { when: due ? (due.event.expected ? [shortDay(due.start, tz), "expected"] : dayAndTime(due.start, tz)) : [s.when_label || TIMING[s.timing]], title: s.title, note: s.note, isKey: i === keyIndex, open: Boolean(s.note) && i !== keyIndex },
       s.detail && h("p", {}, s.detail),
       (s.advice || s.others) && h("p", {}, [s.others, s.advice].filter(Boolean).join(" ")),
-      there && h("p", {}, `That's ${there}.`),
+      there && !due.event.expected && h("p", {}, `That's ${there}.`),
       due && due.start.getTime() < now && !isOver && h("p", { class: "icon-line" }, icon("warning", 18), "This time has already passed, so act on it now."),
       stepButtons(s, tz, ["btn-solid btn-small", "btn-soft btn-small"])));
   });

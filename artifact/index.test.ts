@@ -423,6 +423,30 @@ describe("choosing dates", () => {
     expect(label(night("2027-04-06T08:00", true), night("2027-04-07T08:00"))).toMatch(/ for Tue, Apr 6, 8:00 AM$/);
   });
 
+  it("treats a reminder for a date worked out from last year as a guess, not an exact moment", () => {
+    const step = { title: "Try the resale", detail: "Have your card ready.", timing: "scheduled", link_url: "https://example.com/resale", reminder: { title: "Try the resale", start_local: "2027-04-22T18:00", timezone: "Europe/London", duration_minutes: 15, description: "Have your card ready.", exact_time: true, expected: true } };
+    const plan = page.cleanPlan({ title: "Festival", needs_booking: true, key_step: 1, steps: [step] }, "Festival"), [made] = plan.steps;
+    expect(made.reminder.exact_time).toBe(false);
+    expect(made.advice).toContain("a guess from last year");
+    expect(page.keyMoment(plan, NOW.getTime()).isGuess).toBe(true);
+    const link = new URL(page.calendarEvent(page.resolveEvent(made.reminder), { tz: NY }).href).searchParams;
+    expect(link.get("dates")).toBe("20270422T170000Z/20270422T171500Z");   // no early start
+    expect(link.get("details")!.match(/a guess from last year/g)).toHaveLength(1);
+    expect(page.cleanPlan(plan, "Festival").steps).toEqual(plan.steps);   // the same again when it's reopened
+  });
+
+  it("doesn't lead with a class time it couldn't confirm", () => {
+    const place = { pick: "Elm Park Yoga", why: "Beginners are welcome.", location: "Elm Park Yoga, Springfield", url: null };
+    const dates = { activity: "Beginner yoga", time: "18:00", time_confirmed: false, timezone: NY, duration_minutes: 60, fixed: [], closed: [], opens: { rule: "open_now", timezone: NY } };
+    const raw = { title: "Yoga", needs_booking: false, best_time: "Weekday evenings", recommendations: [place], steps: [], dates, picks: ["2027-01-06"] };
+    const plan = page.withPicks(page.cleanPlan(raw, "Yoga"), NOW.getTime());
+    expect(page.keyMoment(plan, NOW.getTime())).toMatchObject({ kind: "word", word: "Weekday evenings" });
+    expect(page.pickNotes(plan, undefined, NY)).toEqual(["I couldn't confirm the start time for Wed, Jan 6. Check it before you go."]);
+    expect(new URL(page.calendarEvent(page.resolveEvent(plan.main_event), { tz: NY, bigDay: true }).href).searchParams.get("details")).toContain("The start time isn't confirmed");
+    expect(page.keyMoment(page.withPicks(page.cleanPlan({ ...raw, best_time: null }, "Yoga"), NOW.getTime()), NOW.getTime()).word).toBe("Check the time");
+    expect(page.keyMoment(page.withPicks(page.cleanPlan({ ...raw, dates: { ...dates, time_confirmed: true } }, "Yoga"), NOW.getTime()), NOW.getTime()).kind).toBe("time");
+  });
+
   it("says when an opening date is only a guess from last year", () => {
     const plan = (picks: string[], more: Record<string, unknown> = {}) => undated({ from: "2027-08-29", until: "2027-09-12", closed: [], opens: { rule: "once", ahead: null, on: "2027-05-27", blocks: [], time: "12:00", timezone: NY, expected: true } }, picks, more);
     for (const made of [plan(["2027-08-31"]), plan([], { flexible: true })].map((p) => page.withPicks(p, NOW.getTime())).map((p) => p.steps[p.key_step - 1])) {
@@ -488,7 +512,7 @@ describe("choosing dates", () => {
       ["Book for Fri, Feb 19", "Third choice", "2027-02-04T09:00"],
     ]);
     expect(plan.steps[0].title).toBe("Create an account");
-    expect(page.keyMoment(plan, NOW.getTime())).toEqual({ kind: "time", at: new Date("2027-01-14T14:00:00Z"), zone: NY });
+    expect(page.keyMoment(plan, NOW.getTime())).toMatchObject({ kind: "time", at: new Date("2027-01-14T14:00:00Z"), zone: NY });
     expect(page.calendarEvents(plan, NY).map((e: { title: string }) => e.title)).toEqual([
       "9:00 AM: Book Lumen & Vine on Tock for Fri, Jan 29", "9:00 AM: Book Lumen & Vine on Tock for Fri, Feb 5", "9:00 AM: Book Lumen & Vine on Tock for Fri, Feb 19",
       "Dinner at Lumen & Vine", "Dinner at Lumen & Vine", "Dinner at Lumen & Vine",
@@ -536,7 +560,7 @@ describe("choosing dates", () => {
     expect(chances(plan)[0].advice).toContain("Sat, Jan 23, 2:00 PM, then Sun, Jan 24, 3:00 PM");
     expect(chances(plan)[0].title).toContain("Sat, Jan 23, around 7:30 PM");
     expect(page.pickNotes(plan, chances(plan)[0], NY)).toEqual(["I couldn't confirm the start time for Sat, Jan 23. Check it before you book."]);
-    expect(made.main_event.description).toContain("The start time isn't confirmed");
+    expect(made.main_event.time_confirmed).toBe(false);
   });
 
   it("books days that open together in one go, with the others to fall back on", () => {
@@ -750,7 +774,7 @@ describe("what a plan leads with", () => {
   const doNow = { key_step: 1 };
 
   it("is the key step's time while that is ahead, then now, then over once the day has passed", () => {
-    expect(lead()).toEqual({ kind: "time", at: new Date("2027-02-18T15:00:00Z"), zone: NY });
+    expect(lead()).toMatchObject({ kind: "time", at: new Date("2027-02-18T15:00:00Z"), zone: NY });
     expect(lead({}, at("2027-02-18T15:00:01Z"))).toEqual({ kind: "now", was: new Date("2027-02-18T15:00:00Z") });
     expect(lead({}, at("2027-03-21T01:31:00Z")).kind).toBe("over");
   });
