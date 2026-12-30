@@ -879,6 +879,13 @@ describe("events already added to Google Calendar", () => {
   const reminder = "7:00 AM: Book Lumen & Vine on Tock";
   const bigDay = "Dinner at Lumen & Vine (not booked yet)";
 
+  it("doesn't call something to file \"not booked yet\"", () => {
+    const errand = { category: "other", demand: null };
+    expect(titles(page.calendarEvents(newPlan(errand), LA))).toEqual([reminder, "Dinner at Lumen & Vine"]);
+    expect(titles(page.calendarEvents(newPlan({ ...errand, demand: { lasts: "weeks" } }), LA))).toEqual([reminder, bigDay]);
+    expect(titles(page.calendarEvents(newPlan({ ...errand, category: "tickets" }), LA))).toEqual([reminder, bigDay]);
+  });
+
   it("lists only the ones the person added that the new plan no longer offers", () => {
     const [added] = page.calendarEvents(newPlan(), LA);
     expect(added.title).toBe(reminder);

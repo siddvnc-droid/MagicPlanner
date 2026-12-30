@@ -569,6 +569,7 @@ function calendarEvent({ event, start, end }, { tz, bigDay = false, unbooked = f
   return { title, start: from.getTime(), href: `https://calendar.google.com/calendar/render?${p}` };
 }
 
+const unbroken = (text) => text.replace(/(\d–)(?=\d)/g, "$1\u2060");   // keeps a range such as "7–10" on one line
 const hostname = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 
 /* ---------- the plan: shape, prompt and checks ---------- */
@@ -841,7 +842,7 @@ They want recommendations and tips, not steps. Never make up a booking step, a r
 
 Reply with one JSON object of type Plan and nothing else: no Markdown fence, no text before or after it. Keep the fields in the order below, because the page fills in the calendar from the first ones while you write the rest, and leave out line breaks and indentation. Use null, not an empty string, for a missing optional value.
 
-The plan is read in a few seconds. At first the user sees only the title, bottom_line, the key step and the list of step titles or, if nothing needs booking, the recommendations, the option to book and the tips; everything else is behind a tap. If dates is set, they see the title, bottom_line and the days to choose from before anything else. So those parts must make sense on their own, and nothing else should repeat them. If something the user must act on could not be verified, such as the release time, say so in bottom_line and lower the confidence; never leave it only in assumptions. Keep the writing short and plain: one idea per sentence, no filler, and leave out anything that would not change what the user does.
+The plan is read in a few seconds. At first the user sees only the title, bottom_line, the key step and the list of step titles or, if nothing needs booking, the recommendations, the option to book and the tips; everything else is behind a tap. If dates is set, they see the title, bottom_line and the days to choose from before anything else. So those parts must make sense on their own, and nothing else should repeat them. If something the user must act on could not be verified, such as the release time, say so in bottom_line and lower the confidence; never leave it only in assumptions. Keep the writing short and plain: one idea per sentence, no filler, "I couldn't confirm" rather than "we", and leave out anything that would not change what the user does.
 
 The examples are made up: Lumen & Vine, Elm Park, and every number, date and time given with it. Never carry one into an answer.
 
@@ -982,7 +983,7 @@ function cleanPlan(raw, request) {
     dates, picks, flexible: Boolean(dates && p.flexible === true && !picks.length),   // they said any day would do
     party_size: people,
     summary: str(p.summary),
-    category: pick(p.category, CATEGORIES, "other"),
+    category: pick(p.category, CATEGORIES, "activity"),
     demand: cleanDemand(p.demand),
     key_facts: list(p.key_facts).map((f) => ({ label: str(f?.label), value: str(f?.value) })).filter((f) => f.label && f.value).slice(0, 8),
     /* With nothing to book, the recommendations are the plan, and booking is at most an option. */
@@ -1511,7 +1512,9 @@ function checkChange(plan, change, was) {
   return plan;
 }
 
-const bigDayOptions = (plan, tz) => ({ tz, bigDay: true, unbooked: plan.needs_booking });
+const isErrand = (plan) => plan.needs_booking && !plan.demand && !plan.dates;   // something to get done, with nothing that could run out
+const isUnbooked = (plan) => plan.needs_booking && !(isErrand(plan) && plan.category === "other");   // a form to file isn't a booking to wait for
+const bigDayOptions = (plan, tz) => ({ tz, bigDay: true, unbooked: isUnbooked(plan) });
 
 /* The day itself, or each day they might get, to add once it's booked. */
 const dayOffers = (plan, tz) => (plan.days?.length > 1 ? plan.days.map((ev) => [ev, { tz, bigDay: true }]) : [[plan.main_event, bigDayOptions(plan, tz)]]);
@@ -2033,7 +2036,7 @@ function learnDays(plan, now) {
     showSearch();
     return;
   }
-  if (plan.bottom_line) steady(picker.box, () => say($("plan-lead"), plan.bottom_line));
+  if (plan.bottom_line) steady(picker.box, () => say($("plan-lead"), unbroken(plan.bottom_line)));
   picker.learn(plan);
   if (isWaiting && asked.used.length && !plan.picks.length) asked.used = null;   // none of the days they settled on will do, so back to the calendar
   if (isWaiting) showSearch();
@@ -2222,9 +2225,8 @@ function renderPlan(entry, stay = false) {
   const seeChecks = () => { checks.open = true; scrollTo(checks); };
 
   const gauge = (level) => h("span", { class: "gauge", "aria-hidden": "true" }, [1, 2, 3, 4].map((n) => h("i", { class: n <= level ? "on" : null })));
-  const isErrand = booking && !plan.demand && !plan.dates;   // something to get done, with nothing that could run out
   const facts = (booking ? [
-    src?.rule && [isErrand ? "Timing" : "Booking rule", src.rule],
+    src?.rule && [isErrand(plan) ? "Timing" : "Booking rule", src.rule],
     src && ["Source", [link(src.url, src.name), src.official ? "" : " (not official)"]],
     rated && ["Demand", [rated.level > 0 && gauge(rated.level), rated.label, rated.fact && h("small", {}, rated.fact)]],
   ] : [["Booking", plan.optional_booking ? "Optional" : "Not needed"], ...plan.key_facts.slice(0, 3).map((f) => [f.label, f.value])]).filter(Boolean);
@@ -2235,8 +2237,8 @@ function renderPlan(entry, stay = false) {
   }
 
   $("plan-updated").hidden = !before;
-  if (!stay) $("plan-title").textContent = plan.title;   // someone choosing days sees the same words above the calendar until they're done
-  $("plan-lead").textContent = plan.bottom_line || plan.summary;
+  if (!stay) $("plan-title").textContent = unbroken(plan.title);   // someone choosing days sees the same words above the calendar until they're done
+  $("plan-lead").textContent = unbroken(plan.bottom_line || plan.summary);
 
   fill($("plan-face"),
     picking ? [pickerHeading(), picker.box] : [
@@ -2247,7 +2249,7 @@ function renderPlan(entry, stay = false) {
       !isOver && keyStep?.advice && h("p", { class: "advice" }, keyStep.advice),
       asksTown && townForm(plan, meta),
       !isOver && (keyStep ? stepButtons(keyStep, tz, [asksTown ? "btn-glass" : "btn-light", "btn-glass"], addDay) : visitButtons(plan, main, tz, asksTown)),
-      addsDay && h("p", { class: "fine" }, "It's added as “not booked yet”, so rename it once you have the booking."),
+      addsDay && isUnbooked(plan) && h("p", { class: "fine" }, "It's added as “not booked yet”, so rename it once you have the booking."),
       keyStep?.reminder?.exact_time && resolveEvent(keyStep.reminder).start.getTime() >= now && h("p", { class: "fine" }, `The calendar event starts ${LEAD_MINUTES} minutes early so you're ready.`)],
     staleNotice(entry),
     warnings.length > 0 && !isOver && h("div", { class: "notice", id: "warnings" }, icon("warning", 19), h("div", {}, warnings.map((text) => h("p", {}, text)),
@@ -2274,7 +2276,7 @@ function renderPlan(entry, stay = false) {
     steps.push(h("li", {}, row("day", { when: dayAndTime(main.start, zone), title: main.event.title },
       elsewhere && h("p", {}, `${clock(main.start, zone)} ${zoneName(main.start, zone)}.`),
       main.event.location && h("p", { class: "icon-line" }, icon("pin", 18), main.event.location),
-      ahead && plan.needs_booking && h("p", {}, "It's added as “not booked yet”, so rename it once you have the booking."),
+      ahead && isUnbooked(plan) && h("p", {}, "It's added as “not booked yet”, so rename it once you have the booking."),
       ahead && h("div", { class: "actions" }, calendarButton(main, bigDayOptions(plan, tz), "btn-solid btn-small")))));
   }
 
@@ -2318,14 +2320,14 @@ function renderPlan(entry, stay = false) {
     !picking && steps.length && section("Your steps", h("ol", { class: "rows steps" }, steps)),
     toPlan.length && section("Still to plan", h("ul", { class: "rows" }, toPlan.map((text) => h("li", {}, h("button", { type: "button", class: "example", onclick: () => planNext(text) }, text, icon("arrow-right", 18)))))),
     section("Good to know", h("div", { class: "rows" }, [
-      howItWorks.length && row("facts", { title: isErrand ? "How it works" : booking ? "How booking works" : "More details", note: moreFacts.slice(0, 3).map((f) => f.label).join(", "), split: true }, ...howItWorks),
+      howItWorks.length && row("facts", { title: isErrand(plan) ? "How it works" : booking ? "How booking works" : "More details", note: moreFacts.slice(0, 3).map((f) => f.label).join(", "), split: true }, ...howItWorks),
       extras.length && row("extras", { title: tips.length ? `${openTips.length ? "More tips" : "Tips"}${plan.backup_options.length ? " and backups" : ""}` : "If plans change", note: extras.join(", "), split: true },
         tips.length && h("ul", { class: "dots" }, tips.map((t) => h("li", {}, t))),
         tips.length && plan.backup_options.length && h("h3", {}, "If it doesn't work out"),
         plan.backup_options.length && h("ul", { class: "dots" }, plan.backup_options.map((b) => h("li", {}, h("strong", {}, link(b.url, b.name)), b.detail ? ` ${b.detail}` : null)))),
       checks,
     ].filter(Boolean))),
-    h("footer", { class: "foot" }, h("p", {}, isErrand ? "Rules change, so check the official page before you start." : booking ? "Booking rules change, so check the official page before the big moment." : "Hours and conditions change, so check before you go."), copyBtn),
+    h("footer", { class: "foot" }, h("p", {}, isErrand(plan) ? "Rules change, so check the official page before you start." : booking ? "Booking rules change, so check the official page before the big moment." : "Hours and conditions change, so check before you go."), copyBtn),
   ].filter(Boolean));
 }
 
