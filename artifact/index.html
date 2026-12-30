@@ -1428,9 +1428,13 @@ const bigDayOptions = (plan, tz) => ({ tz, bigDay: true, unbooked: plan.needs_bo
 /* The day itself, or each day they might get, to add once it's booked. */
 const dayOffers = (plan, tz) => (plan.days?.length > 1 ? plan.days.map((ev) => [ev, { tz, bigDay: true }]) : [[plan.main_event, bigDayOptions(plan, tz)]]);
 
+/* When it can be booked right away there's no moment to be reminded of, so the plan leads with adding the day itself. */
+const canAddDay = (plan) => Boolean(plan.needs_booking && plan.main_event && plan.steps.length && !plan.steps[keyStepIndex(plan)]?.reminder);
+
 /* Every event a plan offers for the calendar, as it would appear there. */
 function calendarEvents(plan, tz) {
-  const offers = [...plan.steps.map((s) => [s.reminder, { tz }]), ...dayOffers(plan, tz)];
+  const toBook = canAddDay(plan) && plan.days?.length > 1 ? plan.days.map((ev) => [ev, bigDayOptions(plan, tz)]) : [];   // any of them can lead the plan
+  const offers = [...plan.steps.map((s) => [s.reminder, { tz }]), ...dayOffers(plan, tz), ...toBook];
   return offers.map(([ev, options]) => [resolveEvent(ev), options]).filter(([resolved]) => resolved).map((offer) => calendarEvent(...offer));
 }
 
@@ -1991,17 +1995,18 @@ const outside = { target: "_blank", rel: "noopener noreferrer" };
 const link = (url, text) => (url ? h("a", { href: url, ...outside }, text) : text);
 const linkButton = (look, url, text) => h("a", { class: `btn ${look}`, href: url, ...outside }, text, icon("out", 15));
 
-function calendarButton(resolved, options, look, day) {
+function calendarButton(resolved, options, look, day, text = day || "Add to Google Calendar") {
   const ev = calendarEvent(resolved, options);
-  return h("a", { class: `btn ${look}`, href: ev.href, ...outside, "aria-label": day && `Add ${day} to Google Calendar`, onclick: () => rememberAdded(ev) }, icon("calendar", 19), day || "Add to Google Calendar");
+  return h("a", { class: `btn ${look}`, href: ev.href, ...outside, "aria-label": text === day && `Add ${day} to Google Calendar`, onclick: () => rememberAdded(ev) }, icon("calendar", 19), text);
 }
 
-/* A step's calendar button while its time is ahead, and its link. The first of them stands out. */
-function stepButtons(s, tz, [first, second]) {
+/* A step's calendar button while its time is ahead, and its link. The first of them stands out. "addDay" makes one more, for the day itself. */
+function stepButtons(s, tz, [first, second], addDay) {
   const due = resolveEvent(s.reminder), ahead = due && due.start.getTime() >= Date.now();
   const buttons = [
     ahead && calendarButton(due, { tz }, first),
     s.link_url && linkButton(ahead ? second : first, s.link_url, s.link_label || hostname(s.link_url)),
+    addDay?.(s.link_url ? second : first),
   ].filter(Boolean);
   return buttons.length ? h("div", { class: "actions" }, buttons) : null;
 }
@@ -2085,6 +2090,9 @@ function renderPlan(entry, stay = false) {
   const top = plan.map_search && firstPlace(plan);
   const heading = keyStep && !isOver ? keyStep.label ?? keyStep.title : main && (isOver || booking || plan.days || !plan.best_time) ? main.event.title : booking ? "" : "Best time to go";
 
+  const addsDay = canAddDay(plan) && !isOver && main.start.getTime() >= now, oneOf = plan.days?.length > 1 ? dayLabel(dayOf(main.event.start_local)) : undefined;   // one of the days they'd be happy with
+  const addDay = addsDay ? (look) => calendarButton(main, bigDayOptions(plan, tz), look, oneOf, oneOf && `Add ${oneOf} to calendar`) : undefined;
+
   const checks = row("checks", { title: "Assumptions and sources", note: [`${CONFIDENCE[plan.confidence]} confidence`, plan.sources.length && count(plan.sources.length, "source")].filter(Boolean).join(", "), split: true },
     plan.assumptions.length && h("ul", { class: "dots" }, plan.assumptions.map((a) => h("li", {}, a))),
     plan.sources.length && h("h3", {}, "Sources"),
@@ -2125,7 +2133,8 @@ function renderPlan(entry, stay = false) {
       !keyStep && !booking && plan.best_time && main && !/\d:\d\d|\d ?[ap]m/i.test(plan.best_time) && h("p", { class: "fine" }, plan.best_time), // the time itself is already in large type above
       !isOver && top && !heading.includes(top.pick) && h("p", { class: "when" }, h("span", {}, "Top pick: "), top.pick),
       !isOver && keyStep?.advice && h("p", { class: "advice" }, keyStep.advice),
-      !isOver && (keyStep ? stepButtons(keyStep, tz, ["btn-light", "btn-glass"]) : visitButtons(plan, main, tz)),
+      !isOver && (keyStep ? stepButtons(keyStep, tz, ["btn-light", "btn-glass"], addDay) : visitButtons(plan, main, tz)),
+      addsDay && h("p", { class: "fine" }, "It's added as “not booked yet”, so rename it once you have the booking."),
       keyStep?.reminder?.exact_time && resolveEvent(keyStep.reminder).start.getTime() >= now && h("p", { class: "fine" }, `The calendar event starts ${LEAD_MINUTES} minutes early so you're ready.`)],
     staleNotice(entry),
     warnings.length > 0 && !isOver && h("div", { class: "notice", id: "warnings" }, icon("warning", 19), h("div", {}, warnings.map((text) => h("p", {}, text)),

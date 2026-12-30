@@ -541,6 +541,14 @@ describe("choosing dates", () => {
     expect([sorted.added, sorted.stale]).toEqual([[added[0]], [added[1]]]);
   });
 
+  it("offers the day itself, not booked yet, once one is picked and it can be booked now", () => {
+    const events = (picks: string[]) => page.calendarEvents(page.withPicks(undated({ opens: { rule: "open_now" } }, picks), NOW.getTime()), NY).map((e: { title: string }) => e.title);
+    const day = "Dinner at Lumen & Vine", unbooked = `${day} (not booked yet)`;
+    expect(events([])).toEqual([]);
+    expect(events(["2027-01-29"])).toEqual([unbooked]);
+    expect(events(["2027-01-29", "2027-02-05"])).toEqual([day, day, unbooked, unbooked]);
+  });
+
   it("warns about a holiday, or a time that wasn't found", () => {
     const notes = (plan: unknown) => { const picked = page.withPicks(plan, NOW.getTime()); return page.pickNotes(picked, picked.steps[picked.key_step - 1], LA); };
     expect(notes(undated({ closed: [] }, ["2027-02-14"]))).toEqual(["Sun, Feb 14 is Valentine's Day, when restaurants often have a set menu and a different booking date. Check the official page."]);
