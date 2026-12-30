@@ -513,6 +513,14 @@ function safeUrl(value) {
   } catch { return null; }
 }
 
+/* A Resy link opened at the day and group it's for. One from a search still has whatever day was in it then. */
+function bookingLink(link, start, people) {
+  const url = link && new URL(link);
+  if (!url || !/(^|\.)resy\.com$/.test(url.hostname) || !url.pathname.startsWith("/cities/")) return link;
+  for (const [name, value] of [["date", start?.slice(0, 10)], ["seats", people]]) if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
+  return url.toString();
+}
+
 function formatInZone(date, timeZone) {
   return dateFormat({
     timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
@@ -568,7 +576,7 @@ const LASTS = {
   sold_out: [4, "Already gone for your date"],
 };
 const DEMANDS = [...Object.keys(LASTS), "lottery", "unknown"];
-const ROLLING = ["days_ahead", "months_ahead", "monthly", "weekly"];   // rules that open a few days at a time
+const COUNTED = ["days_ahead", "months_ahead", "monthly", "weekly"], ROLLING = [...COUNTED, "blocks"];   // rules that open a few days at a time
 const OPEN_RULES = [...ROLLING, "once", "open_now", "unknown"];
 const MAX_PICKS = 3;
 const RANKS = ["First choice", "Second choice", "Third choice"], PLACES = ["1st", "2nd", "3rd"];
@@ -613,9 +621,10 @@ Plan = {
     "until": "YYYY-MM-DD" | null,
     "closed": [string],            // the weekdays and dates it's closed: "Monday", "2027-01-01"
     "opens": {                     // when booking opens, counted back from the day itself
-      "rule": "days_ahead" | "months_ahead" | "monthly" | "weekly" | "once" | "open_now" | "unknown",
-      "ahead": number | null,      // how many days, months or weeks before; null for the last three rules
+      "rule": "days_ahead" | "months_ahead" | "monthly" | "weekly" | "blocks" | "once" | "open_now" | "unknown",
+      "ahead": number | null,      // how many days, months or weeks before; null for the other rules
       "on": string | null,         // for "monthly", the day of the month: "15"; for "weekly", the weekday: "Monday"; for "once", the date: "YYYY-MM-DD"
+      "blocks": [{ "from": "YYYY-MM-DD", "until": "YYYY-MM-DD", "opens": "YYYY-MM-DD" }], // only for "blocks": each run of days, and the date its booking opens or opened
       "time": "HH:mm" | null,      // the exact release minute; null if you couldn't find it
       "timezone": string           // IANA name of the zone that time is published in
     },
@@ -769,7 +778,7 @@ Work out the actual calendar dates from today's date below:
 - If booking for their date is already open, the first step is to book now (timing "now"), and no release reminder is needed.
 - If they gave no exact day, follow the next section instead of choosing one for them.
 - Express each reminder in the timezone the venue publishes its release time in, usually the venue's own. The page converts it for the user's calendar.
-- Every reminder must be in the future. Put a booking reminder at the exact release minute with exact_time true. Add a prep reminder (create the account, save a card) only when it helps, with exact_time false.
+- Every reminder must be in the future. Put a booking reminder at the exact release minute with exact_time true. The page starts that one 10 minutes early, so don't add another just to sign in or get ready that day. Add a prep reminder (create the account, save a card) for an earlier day only when it helps, with exact_time false.
 
 ## If they gave no exact day
 
@@ -782,6 +791,7 @@ Otherwise set dates. While you work, the page shows them a calendar, or a list i
   - "months_ahead": the same, counted in months, on the same day of the month.
   - "monthly": a whole calendar month opens at once, on day "on" of the month that is "ahead" months earlier. "On the 15th, for all of next month" is on "15" and ahead 1.
   - "weekly": a whole week, Monday to Sunday, opens at once, on weekday "on" of the week that is "ahead" weeks earlier.
+  - "blocks": days open in runs that aren't whole calendar months or weeks, such as arrivals from the 15th to the 14th, or a season released in parts. Work out every run that touches the time they named, or the next year if they named none, up to 12, and list each in blocks.
   - "once": every day opens at the same moment, such as a season going on sale or a yearly lottery.
   - "open_now": every day they could pick can already be booked.
   - "unknown": none of these fits, or you couldn't find out. Say so in bottom_line.
@@ -869,11 +879,12 @@ const cleanWeekday = (v) => WEEKDAYS.find((name) => str(v).toLowerCase().startsW
 
 /* How booking opens, as a rule the page can count with. One with a part missing is as good as unknown. */
 function cleanOpens(o, venueZone) {
-  const rule = pick(o?.rule, OPEN_RULES, "unknown"), timezone = cleanZone(o?.timezone), counted = ROLLING.includes(rule);
+  const rule = pick(o?.rule, OPEN_RULES, "unknown"), timezone = cleanZone(o?.timezone), counted = COUNTED.includes(rule);
   const ahead = counted && num(o.ahead, -1) >= 0 ? num(o.ahead) : null;
   const on = { monthly: () => (parseInt(o.on) >= 1 && parseInt(o.on) <= 31 ? String(parseInt(o.on)) : null), weekly: () => cleanWeekday(o.on), once: () => cleanDay(o.on) }[rule]?.() ?? null;
-  const usable = (!counted || ahead !== null) && (on || !["monthly", "weekly", "once"].includes(rule));
-  return { rule: usable ? rule : "unknown", ahead, on, time: cleanTime(o?.time), timezone: isValidTimeZone(timezone) ? timezone : venueZone };
+  const blocks = rule !== "blocks" ? [] : list(o.blocks).map((b) => ({ from: cleanDay(b?.from), until: cleanDay(b?.until), opens: cleanDay(b?.opens) })).filter((b) => b.from && b.opens && b.from <= b.until).slice(0, 24);
+  const usable = (!counted || ahead !== null) && (on || !["monthly", "weekly", "once"].includes(rule)) && (blocks.length || rule !== "blocks");
+  return { rule: usable ? rule : "unknown", ahead, on, blocks, time: cleanTime(o?.time), timezone: isValidTimeZone(timezone) ? timezone : venueZone };
 }
 
 /* What there is to choose from when no day was named. */
@@ -919,15 +930,17 @@ const cleanOption = (o) => (str(o?.what) ? { what: str(o.what), why: str(o.why),
 function cleanPlan(raw, request) {
   const p = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
   if (!p) return null;
+  const people = p.party_size > 0 ? num(p.party_size, null) || null : null, dates = cleanDates(p.dates), event = cleanEvent(p.main_event);
+  const linked = (link) => bookingLink(safeUrl(link), dates ? null : event?.start_local, people), dated = (e) => e && { ...e, url: linked(e.url) };
   const steps = list(p.steps).filter((s) => s && typeof s === "object" && str(s.title)).slice(0, 10).map((s) => ({
     title: str(s.title), detail: str(s.detail), timing: pick(s.timing, Object.keys(TIMING), "anytime"),
-    when_label: str(s.when_label), link_url: safeUrl(s.link_url), link_label: str(s.link_label) || null,
-    reminder: cleanEvent(s.reminder),
+    when_label: str(s.when_label), link_url: linked(s.link_url), link_label: str(s.link_label) || null,
+    reminder: dated(cleanEvent(s.reminder)),
   }));
   const recommendations = list(p.recommendations).map((x) => ({ pick: str(x?.pick), why: str(x?.why), location: str(x?.location), url: safeUrl(x?.url) })).filter((x) => x.pick).slice(0, 6);
   /* If Claude leaves this out, having recommendations means there's nothing to book. */
   const booking = typeof p.needs_booking === "boolean" ? p.needs_booking : !recommendations.length;
-  const dates = cleanDates(p.dates), picks = cleanPicks(p.picks, dates);
+  const picks = cleanPicks(p.picks, dates);
   if (!steps.length && !recommendations.length && !str(p.bottom_line) && !str(p.summary)) return null;
   return {
     title: str(p.title) || request,
@@ -941,7 +954,7 @@ function cleanPlan(raw, request) {
     needs_booking: booking,
     others: list(p.others).map(str).filter(Boolean).slice(0, 6),
     dates, picks, flexible: Boolean(dates && p.flexible === true && !picks.length),   // they said any day would do
-    party_size: p.party_size > 0 ? num(p.party_size, null) || null : null,
+    party_size: people,
     summary: str(p.summary),
     category: pick(p.category, CATEGORIES, "other"),
     demand: cleanDemand(p.demand),
@@ -949,12 +962,12 @@ function cleanPlan(raw, request) {
     /* With nothing to book, the recommendations are the plan, and booking is at most an option. */
     steps: booking || !recommendations.length ? steps : [],
     recommendations: booking ? [] : recommendations,
-    optional_booking: booking ? null : cleanOption(p.optional_booking),
+    optional_booking: booking ? null : dated(cleanOption(p.optional_booking)),
     map_search: booking ? "" : str(p.map_search),
     best_time: str(p.best_time),
-    main_event: dates && mattersWhen(booking, dates) ? null : cleanEvent(p.main_event),
+    main_event: dates && mattersWhen(booking, dates) ? null : dated(event),
     pro_tips: list(p.pro_tips).map(str).filter(Boolean).slice(0, 6),
-    backup_options: list(p.backup_options).map((b) => ({ name: str(b?.name), detail: str(b?.detail), url: safeUrl(b?.url) })).filter((b) => b.name).slice(0, 4),
+    backup_options: list(p.backup_options).map((b) => ({ name: str(b?.name), detail: str(b?.detail), url: bookingLink(safeUrl(b?.url), null, people) })).filter((b) => b.name).slice(0, 4),
     assumptions: list(p.assumptions).map(str).filter(Boolean).slice(0, 8),
     confidence: pick(p.confidence, Object.keys(CONFIDENCE), "medium"),
     sources: list(p.sources).map((s) => ({ title: str(s?.title), url: safeUrl(s?.url) })).filter((s) => s.url).slice(0, 10),
@@ -1026,14 +1039,18 @@ function checkReleaseDay(plan, now) {
   return plan;
 }
 
+/* The run of days one is released with, if booking opens a block at a time. */
+const blockOf = ({ blocks }, start) => blocks?.find((b) => b.from <= start.slice(0, 10) && start.slice(0, 10) <= b.until);
+
 /* When booking for a day opens, on the clock where that's announced, or "" if it isn't known. */
-function openingLocal({ rule, ahead, on, time }, start) {
+function openingLocal({ rule, ahead, on, time, blocks }, start) {
   const day = start.slice(0, 10), monday = dayOf(day) - ((new Date(dayOf(day)).getUTCDay() + 6) % 7) * DAY_MS;
   const date = {
     days_ahead: () => isoDay(dayOf(day) - ahead * DAY_MS),
     months_ahead: () => shiftMonth(day, -ahead),
     monthly: () => shiftMonth(`${day.slice(0, 7)}-${on}`, -ahead),
     weekly: () => isoDay(monday + ((WEEKDAYS.indexOf(on) + 6) % 7 - 7 * ahead) * DAY_MS),
+    blocks: () => blockOf({ blocks }, start)?.opens,
     once: () => on,
   }[rule]?.();
   return date ? `${date}T${time ?? "09:00"}` : "";
@@ -1124,12 +1141,12 @@ function bookingStep(plan, key, link, groups, i) {
     isNet && free && hours > 0 && `That's free until ${hours > 48 && hours % 24 === 0 ? count(hours / 24, "day") : count(hours, "hour")} before.`,
   ].filter(Boolean).join(" ");
   const others = [have.length > 0 && `Skip this if you already have ${names(have, " or ")}.`, spare.length > 0 && `If you get this, cancel ${names(spare, " or ")}.`].filter(Boolean).join(" ");
-  const label = late ? `Look for a cancellation on ${name}` : `${key.title} for ${name}`;
+  const url = bookingLink(link ?? key.link_url, picks[rank], plan.party_size), label = late ? `Look for a cancellation on ${name}` : `${key.title} for ${name}`;
   return {
     title: late ? label : `${words.act} for ${name}`, label, note: RANKS[rank] + (isNet && free ? ", as a safety net" : ""), detail: late ? "" : key.detail, advice, others,
-    timing: when ? "scheduled" : "now", when_label: when ? "" : "Now", link_url: link ?? key.link_url, link_label: key.link_label,
+    timing: when ? "scheduled" : "now", when_label: when ? "" : "Now", link_url: url, link_label: key.link_label,
     reminder: when ? {
-      title: label, start_local: openingLocal(opens, picks[rank]), timezone: opens.timezone, duration_minutes: 15, location: null, url: link ?? key.link_url,
+      title: label, start_local: openingLocal(opens, picks[rank]), timezone: opens.timezone, duration_minutes: 15, location: null, url,
       description: [others, key.detail, advice].filter(Boolean).join(" "),
       exact_time: Boolean(opens.time) && !isLottery,
     } : null,
@@ -1165,12 +1182,12 @@ function anyDay(plan, now) {
       !canBook && `${words.opens.replace(/open?s?$/, "opened")} ${name(openingLocal(opens, late[0]))}, and it's ${lasts === "sold_out" ? "sold out" : LASTS[lasts][1].toLowerCase()}.`),
   });
   if (next) {
-    const isLead = !steps.length, one = name(next), what = { monthly: MONTHS[next.slice(5, 7) - 1], weekly: `the week of ${one}`, once: "" }[opens.rule] ?? one, label = key.title + (what && ` for ${what}`);
+    const isLead = !steps.length, one = name(next), what = { monthly: MONTHS[next.slice(5, 7) - 1], weekly: `the week of ${one}`, blocks: `${one} to ${name([blockOf(opens, next)?.until, last].sort()[0])}`, once: "" }[opens.rule] ?? one, label = key.title + (what && ` for ${what}`);
     const opening = openingLocal(opens, next), isLater = (day) => !isOff(day) && openingLocal(opens, day) > opening;
     let after = isList ? days.find(isLater) : next;   // the first day that opens after that one, for another try
     while (!isList && after <= last && !isLater(after)) after = isoDay(dayOf(after) + DAY_MS);
     const gap = after && (isList || after <= last) ? (dayOf(openingLocal(opens, after)) - dayOf(opening)) / DAY_MS : 0;
-    const advice = say(odds || { monthly: "The whole month opens at once, so have a few days in mind.", weekly: "The whole week opens at once, so have a few days in mind.", once: "Every date opens at once, so have a few in mind." }[opens.rule]
+    const advice = say(odds || { monthly: "The whole month opens at once, so have a few days in mind.", weekly: "The whole week opens at once, so have a few days in mind.", blocks: "They all open at once, so have a few days in mind.", once: "Every date opens at once, so have a few in mind." }[opens.rule]
       || say(`That's the next ${isList ? "one" : "day"} to open.`, gap > 0 && `If you miss it, try again ${gap === 1 ? "the day after" : `${gap} days later`}.`),
     isLead && late.length > 0 && `Sooner days are ${gone}, but check for cancellations.`);
     steps.push({
@@ -1281,6 +1298,9 @@ const HOLIDAYS = [[/new year'?s? eve/i, 12, 31, "New Year's Eve"], [/new year/i,
 const MONTH_NAME = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const DAY_NUMBER = "(\\d{1,2})(?:st|nd|rd|th)?";
 const MONTH_DAY = new RegExp(`\\b${MONTH_NAME}\\.?\\s+${DAY_NUMBER}\\b(?:,?\\s+(20\\d\\d)\\b)?`, "i"), DAY_MONTH = new RegExp(`\\b${DAY_NUMBER}\\s+(?:of\\s+)?${MONTH_NAME}\\b`, "i");
+/* "23 de enero", "le 14 février": a day and month in a few other languages, so nobody is asked for a date they gave. */
+const ABROAD = new Map(["es", "fr", "it", "pt", "de"].flatMap((lang) => MONTHS.map((_, m) => [new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" }).format(Date.UTC(2027, m, 1)).toLowerCase(), m + 1])));
+const DAY_ABROAD = new RegExp(`(?:^|[^\\d/.])(\\d{1,2})(?:er|º|°|\\.)?\\s+(?:de\\s+)?(${[...ABROAD.keys()].join("|")})(?!\\p{L}|\\s(?:tai|bar))`, "iu");
 const WEEKDAY = new RegExp(`\\b(${WEEKDAYS.join("|")})\\b(?!\\s+(?:in|of)\\s+${MONTH_NAME}\\b)`, "i");
 const CLOCK_TIME = /\b(1[0-2]|[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b/i;
 const monthOf = (name) => MONTHS.findIndex((m) => m.toLowerCase().startsWith(name.slice(0, 3).toLowerCase())) + 1;
@@ -1298,6 +1318,7 @@ function typedDay(request, now, timeZone) {
   const ways = [
     [MONTH_DAY, ([, name, date, y]) => next(monthOf(name), +date, y)],
     [DAY_MONTH, ([, date, name]) => next(monthOf(name), +date)],
+    [DAY_ABROAD, ([, date, name]) => next(ABROAD.get(name.toLowerCase()), +date)],
     [/\b(1[0-2]|0?[1-9])\/(\d\d?)\b/, ([, m, date]) => next(+m, +date)],
     ...HOLIDAYS.map(([name, m, date]) => [name, () => next(m, date)]),
     [/\bon the (\d\d?)(?:st|nd|rd|th)\b/i, ([, date]) => [month + 1, month + 2].map((m) => real(year, m, +date)).find((day) => day >= today) ?? null],

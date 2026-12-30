@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, namesDay, ANY_DAY, startDay, soFar, rescue, rating, openingLocal, dayState, dayFacts, choices, canChoose, asksDates, withPicks, settleDates, carryPicks, pickNotes };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, namesDay, typedDay, bookingLink, ANY_DAY, startDay, soFar, rescue, rating, openingLocal, dayState, dayFacts, choices, canChoose, asksDates, withPicks, settleDates, carryPicks, pickNotes };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -351,6 +351,29 @@ describe("choosing dates", () => {
     expect(opening("weekly", 1, "Sunday", "2027-02-10")).toBe("2027-02-07T09:00");
     expect(opening("once", null, "2027-03-01", "2027-06-12")).toBe("2027-03-01T09:00");
     expect(opening("open_now", null, null, "2027-01-29")).toBe("");
+  });
+
+  it("follows days released in runs of their own, such as the 15th to the 14th", () => {
+    const blocks = [{ from: "2027-05-15", until: "2027-06-14", opens: "2027-01-15" }, { from: "2027-06-15", until: "2027-07-14", opens: "2027-02-15" }];
+    const plan = (picks: string[] = [], more: Record<string, unknown> = {}) => undated({ from: "2027-06-01", until: "2027-06-30", closed: [], opens: { ...opens, rule: "blocks", ahead: null, blocks } }, picks, more);
+    expect(brief(plan(["2027-06-08", "2027-06-19"])).map(([title, , at]) => [title, at])).toEqual([["Book for Tue, Jun 8", "2027-01-15T09:00"], ["Book for Sat, Jun 19", "2027-02-15T09:00"]]);
+    expect(page.withPicks(plan([], { flexible: true }), NOW.getTime()).steps[1]).toMatchObject({ title: "Book for Tue, Jun 1 to Mon, Jun 14", reminder: { start_local: "2027-01-15T09:00" } });
+    expect(page.dayState(plan(), "2027-08-02T19:30", NOW.getTime()).state).toBe("unknown");
+    const rule = (list: unknown) => undated({ opens: { ...opens, rule: "blocks", blocks: list } }).dates.opens.rule;
+    expect([rule(blocks), rule([]), rule(null), rule([{ from: "2027-06-14", until: "2027-05-15", opens: "2027-01-15" }]), rule([{ from: "2027-05-15", until: "2027-06-14" }])]).toEqual(["blocks", "unknown", "unknown", "unknown", "unknown"]);
+  });
+
+  it("opens Resy on the day and for the people it's for, not whatever day the link had", () => {
+    const old = "https://resy.com/cities/charleston-sc/venues/husk?date=2026-12-02&seats=2", resy = (query: string) => `https://resy.com/cities/charleston-sc/venues/husk${query}`;
+    expect(page.bookingLink(old, "2027-01-16T19:00", 4)).toBe(resy("?date=2027-01-16&seats=4"));
+    expect(page.bookingLink(old, null, null)).toBe(resy(""));
+    for (const link of [null, "https://blog.resy.com/2021/04/fig?date=2021-04-01", "https://example.com/cities/x?date=2026-12-02"]) expect(page.bookingLink(link, "2027-01-16T19:00", 4)).toBe(link);
+    const steps = [{ title: "Book Husk on Resy", timing: "scheduled", link_url: old }], plan = undated({}, ["2027-01-29"], { steps });
+    expect(plan.steps[0].link_url).toBe(resy("?seats=2"));
+    const [booking] = page.withPicks(plan, NOW.getTime()).steps;
+    expect([booking.link_url, booking.reminder.url]).toEqual(Array(2).fill(resy("?seats=2&date=2027-01-29")));
+    const set = page.cleanPlan({ ...rawPlan(), party_size: 4, steps: [{ title: "Book", timing: "now", link_url: old }], main_event: { title: "Dinner", start_local: "2027-01-23T19:00", timezone: NY, url: old } }, "dinner");
+    expect([set.steps[0].link_url, set.main_event.url]).toEqual(Array(2).fill(resy("?date=2027-01-23&seats=4")));
   });
 
   it("treats a rule with a part missing as not known, instead of guessing", () => {
@@ -706,6 +729,13 @@ describe("the dial and the calendar", () => {
 
   it("stays put when no day or time is named", () => {
     for (const text of ["", "Hike Half Dome this summer", "Tromsø in February for 4", "March 2027", "Feb 31", "a market for 12"]) expect(typed(text)).toBeNull();
+  });
+
+  it("reads a day written in Spanish, French, Italian, Portuguese or German", () => {
+    const day = (text: string) => { const found = page.typedDay(text, NOW, NY); return found && new Date(found.day).toISOString().slice(0, 10); };
+    expect(["Cena para 4 el sábado 23 de enero", "Dîner le 14 février", "Dîner le 1er mai", "Cena il 5 giugno", "Jantar no dia 10 de março", "Abendessen am 3. März"].map(day))
+      .toEqual(["2027-01-23", "2027-02-14", "2027-05-01", "2027-06-05", "2027-03-10", "2027-03-03"]);
+    expect(["Dinner for 2 mai tais", "Get 12 Mars bars", "Museum with 2 kids in Mai Chau", "4 septembers ago"].map(day)).toEqual([null, null, null, null]);
   });
 
   it("knows whether a request leaves a day to ask about", () => {
