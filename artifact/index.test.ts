@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /** The page is a single HTML file, so these tests run its date and plan code straight out of it. */
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
@@ -14,6 +14,9 @@ const page = new Function(
 const LA = "America/Los_Angeles";
 const NY = "America/New_York";
 const NOW = new Date("2026-12-26T17:00:00Z");
+
+beforeAll(() => vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));   // day labels depend on how far off the day is
+afterAll(() => vi.useRealTimers());
 
 const release = {
   title: "Book Lumen & Vine on Tock",
@@ -377,6 +380,24 @@ describe("choosing dates", () => {
     const ends = plan([], { flexible: true });
     Object.assign(ends.dates, { from: "2027-03-01", until: "2027-05-31" });
     expect(steps(ends, "2027-02-02T15:00:00Z")[0]).toEqual(["Look for another way in", "now", "Applications closed Sun, Jan 31."]);
+  });
+
+  it("gives the year for a day about a year off or more, and tells Claude to put the lottery before the costly ways in", () => {
+    const plan = page.withPicks(undated({ from: "2028-04-03", until: "2028-04-09", closed: [], opens: { rule: "once", ahead: null, on: "2027-06-01", blocks: [], time: null, timezone: NY } }, ["2028-04-04"]), NOW.getTime());
+    expect(plan.steps[plan.key_step - 1].title).toMatch(/ for Tue, Apr 4, 2028$/);
+    const near = page.withPicks(undated({ from: "2027-04-03", until: "2027-04-09", closed: [], opens: { rule: "once", ahead: null, on: "2027-02-01", blocks: [], time: null, timezone: NY } }, ["2027-04-06"]), NOW.getTime());
+    expect(near.steps[near.key_step - 1].title).toMatch(/ for Tue, Apr 6$/);
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("entering it is the key step, however long the odds");
+  });
+
+  it("leaves guessed start times out of the days unless two are on the same day", () => {
+    const night = (start_local: string, time_confirmed = false) => ({ start_local, time_confirmed }), label = (...fixed: unknown[]) => {
+      const plan = page.withPicks(undated({ fixed }, ["2027-04-06T08:00"]), NOW.getTime());
+      return plan.steps[plan.key_step - 1].title;
+    };
+    expect(label(night("2027-04-06T08:00"), night("2027-04-07T08:00"))).toMatch(/ for Tue, Apr 6$/);
+    expect(label(night("2027-04-06T08:00"), night("2027-04-06T20:00"))).toMatch(/ for Tue, Apr 6, around 8:00 AM$/);
+    expect(label(night("2027-04-06T08:00", true), night("2027-04-07T08:00"))).toMatch(/ for Tue, Apr 6, 8:00 AM$/);
   });
 
   it("says when an opening date is only a guess from last year", () => {
