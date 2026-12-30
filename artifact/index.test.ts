@@ -372,6 +372,8 @@ describe("choosing dates", () => {
     for (const at of [before, lastHour]) expect(steps(picked, at)).toEqual([closed("Wed, Mar 10", "Mon, Nov 30"), ["Apply for Thu, Apr 8", "now", "Apply by Thu, Dec 31, when it closes."], may]);
     expect(steps(plan(["2027-04-08"]), after)[0]).toEqual(closed("Thu, Apr 8", "Thu, Dec 31"));
     expect(steps(plan([], { flexible: true }), before).map(([title]: string[]) => title)).toEqual(["Book Lumen & Vine on Tock", "Apply for May"]);
+    const backwards = undated({ opens: { ...opens, rule: "blocks", ahead: null, blocks: [{ ...blocks[2], closes: "2026-12-31" }] } }, ["2027-05-05"], { demand: { lasts: "lottery", odds: 5 } });
+    expect(steps(backwards, before)[0][2]).not.toContain("closes");
     const ends = plan([], { flexible: true });
     Object.assign(ends.dates, { from: "2027-03-01", until: "2027-05-31" });
     expect(steps(ends, "2027-02-02T15:00:00Z")[0]).toEqual(["Look for another way in", "now", "Applications closed Sun, Jan 31."]);
@@ -758,6 +760,14 @@ describe("the dial and the calendar", () => {
     for (const text of ["Dinner at Lumen & Vine", "Hike Half Dome this summer", "Tromsø in February", "Some Friday in May", "Dinner around March 20", "Friday or Saturday", "The week of March 1", "Dinner any day but Sunday", "Lunch, just not on Friday"]) expect([text, named(text)]).toEqual([text, false]);
   });
 
+  it("asks again when the day they typed has just passed, instead of planning for next year", () => {
+    const gone = (text: string) => { const found = page.typedDay(text, NOW, NY); return found && [found.gone && new Date(found.gone).toISOString().slice(0, 10), page.namesDay(text, NOW, NY), page.startDay(text, NOW, NY)]; };
+    for (const text of ["Dinner on December 20", "Dinner on 12/20", "Dinner on 20 December", "Cena el 20 de diciembre", "Dinner on December 20, 2026"]) expect([text, gone(text)]).toEqual([text, ["2026-12-20", false, "2027-01-01"]]);
+    expect(gone("Dinner on March 5, 2026")).toEqual(["2026-03-05", false, "2027-01-01"]);
+    for (const [text, day] of [["Dinner on December 20, 2027", "2027-12-20"], ["A wedding venue for November 14", "2027-11-14"], ["Dinner tonight", "2026-12-26"], ["Dinner on December 26", "2026-12-26"], ["Christmas dinner", "2027-12-25"]]) expect([text, gone(text)]).toEqual([text, [null, true, day]]);
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("A date that passed within the last month isn't one either");
+  });
+
   it("doesn't ask someone who has said any day would do", () => {
     for (const text of ["Dinner at Lumen & Vine, any day", "Dinner, I'm flexible.", "Dinner whenever", "Dinner, flexible on dates", "Dinner any day works"]) expect([text, page.ANY_DAY.test(text)]).toEqual([text, true]);
     for (const text of ["Dinner any day next week", "Dinner any day but Sunday", "A flexible yoga class", "Whenever Hamilton is on"]) expect([text, page.ANY_DAY.test(text)]).toEqual([text, false]);
@@ -839,6 +849,12 @@ describe("the prompt", () => {
     expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("until is the last one the official seller has");
     const edit = { plan: newPlan(), madeAt: NOW.getTime(), earlier: [], change: { date: "", people: 4, note: "" } };
     expect(page.buildPrompt("REQUEST", NY, NOW, true, edit)).toContain("keep to three searches");
+  });
+
+  it("asks what they meant instead of making up a plan", () => {
+    const prompt = page.buildPrompt("REQUEST", NY, NOW, true);
+    expect(prompt).toContain('"unclear": string | null');
+    expect(prompt).toContain("don't search and don't make up a plan");
   });
 
   it("asks for the town when it matters, and researches afresh once it has one", () => {

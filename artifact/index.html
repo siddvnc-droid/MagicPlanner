@@ -377,12 +377,13 @@ body:has(.choosing) .toast{inset:16px 16px auto}   /* clear of the days and the 
     <form class="wrap face" data-view="home" id="composer">
       <div class="slip">
         <label for="plan-input" class="sr-only">What do you want to plan?</label>
-        <textarea id="plan-input" rows="2" maxlength="1500" placeholder="Dinner at Carbone in NYC for 4 on Valentine's Day"></textarea>
+        <textarea id="plan-input" aria-describedby="ask-note" rows="2" maxlength="1500" placeholder="Dinner at Carbone in NYC for 4 on Valentine's Day"></textarea>
         <div class="slip-foot">
           <span class="hint">Add the place and party size, and a date if you have one.</span>
           <button type="submit" class="btn btn-solid" id="go">Make it happen</button>
         </div>
       </div>
+      <p class="cap-note" id="ask-note" role="alert" hidden></p>
       <p class="cap-note" id="cap-note" role="status" hidden></p>
     </form>
     <div class="wrap face" data-view="research" hidden>
@@ -599,6 +600,7 @@ const SHAPE = `Event = {
 }
 
 Plan = {
+  "unclear": string | null,        // null, unless you can't tell what they want to do: then one short sentence saying what to add
   "title": string,                 // the plan in a few words: "Dinner at Lumen & Vine, June 26 for 2"
   "bottom_line": string,           // the one thing to know, one sentence of at most 20 words: "Tables open June 5 at 9:00 AM PT and last about an hour."
   "needs_booking": boolean,        // decided as in "First, find the easiest way": false whenever they could probably just turn up
@@ -715,6 +717,8 @@ function buildPrompt(request, timeZone, now, searching, edit) {
 
 ## First, find the easiest way
 
+If you can't tell what they want to do, because it's random typing, a question about something else or a name that could be anything, don't search and don't make up a plan. Say in unclear what to add, such as "I couldn't tell what you'd like to do. Name an activity and a place." Leave everything else empty. A vague wish, such as a fun night out, is clear enough to plan.
+
 Start from what they want to do, not from what can be booked. The best plan is the one with the least to arrange and the least to pay that still gets them what they want.
 
 Ask yourself: if they just turned up, would they probably get to do it, there or somewhere about as good nearby?
@@ -792,7 +796,7 @@ Work out the actual calendar dates from today's date below:
 
 ## If they gave no exact day
 
-"In March", "this summer" and "some Friday" aren't exact days. "This Saturday", "March 20" and "New Year's Eve" are, and so is the day of something that happens only once; then dates is null.
+"In March", "this summer" and "some Friday" aren't exact days. "This Saturday", "March 20" and "New Year's Eve" are, and so is the day of something that happens only once; then dates is null. A date that passed within the last month isn't one either, unless they gave a year still to come: they may not mean next year. The page tells them it has passed and asks for another day, so set dates and don't mention the old one.
 
 Otherwise set dates. While you work, the page shows them a calendar, or a list if there are only a few set dates, and they pick up to three days in order of preference. The page works out when to book each one from what you put in dates, so get the rule right:
 - fixed is for something that only happens on some days, such as a concert, a ballet, a game or a race. List the dates still to come that aren't sold out, within the time they named, earliest first, up to 20. Take the dates and times from the organizer's own calendar. If you didn't find a start time there, still list the date, with the likeliest time and time_confirmed false. Leave it empty for something they could do most days, such as a restaurant or a long-running show.
@@ -892,7 +896,8 @@ function cleanOpens(o, venueZone) {
   const rule = pick(o?.rule, OPEN_RULES, "unknown"), timezone = cleanZone(o?.timezone), counted = COUNTED.includes(rule);
   const ahead = counted && num(o.ahead, -1) >= 0 ? num(o.ahead) : null;
   const on = { monthly: () => (parseInt(o.on) >= 1 && parseInt(o.on) <= 31 ? String(parseInt(o.on)) : null), weekly: () => cleanWeekday(o.on), once: () => cleanDay(o.on) }[rule]?.() ?? null;
-  const blocks = rule !== "blocks" ? [] : list(o.blocks).map((b) => ({ from: cleanDay(b?.from), until: cleanDay(b?.until), opens: cleanDay(b?.opens), closes: cleanDay(b?.closes) })).filter((b) => b.from && b.opens && b.from <= b.until).slice(0, 24);
+  const blocks = rule !== "blocks" ? [] : list(o.blocks).map((b) => ({ from: cleanDay(b?.from), until: cleanDay(b?.until), opens: cleanDay(b?.opens), closes: cleanDay(b?.closes) })).filter((b) => b.from && b.opens && b.from <= b.until).slice(0, 24)
+    .map((b) => (b.closes < b.opens ? { ...b, closes: null } : b));   // one that closes before it opens can't be right
   const usable = (!counted || ahead !== null) && (on || !["monthly", "weekly", "once"].includes(rule)) && (blocks.length || rule !== "blocks");
   return { rule: usable ? rule : "unknown", ahead, on, blocks, time: cleanTime(o?.time), timezone: isValidTimeZone(timezone) ? timezone : venueZone };
 }
@@ -1328,18 +1333,25 @@ const monthOf = (name) => MONTHS.findIndex((m) => m.toLowerCase().startsWith(nam
 /*
  * The day named in a request, as its start in wall time, and whether it's that day exactly, which "some
  * Friday" and "the week of March 1" aren't. It turns the dial while someone types, and tells whether to
- * ask for a date. Claude reads the request itself.
+ * ask for a date. Claude reads the request itself. "gone" is the day they typed if it has just passed:
+ * they may have meant another, not the same day next year, so they're asked.
  */
 function typedDay(request, now, timeZone) {
   const text = request.replace(/[‘’]/g, "'"), today = Math.floor(wallTime(now, timeZone) / DAY_MS) * DAY_MS;
   const year = new Date(today).getUTCFullYear(), month = new Date(today).getUTCMonth();
   const real = (y, m, date) => { const day = Date.UTC(y, m - 1, date); return date >= 1 && new Date(day).getUTCMonth() === (m - 1) % 12 ? day : null; };
   const next = (m, date, y) => { const day = real(y ?? year, m, date); return day !== null && day < today && !y ? real(year + 1, m, date) : day; };
+  let gone = null;
+  const dated = (m, date, y) => {
+    const day = next(m, date, y), last = y || day === null ? day : real(new Date(day).getUTCFullYear() - 1, m, date);
+    if (last !== null && last < today && (y || last >= today - 31 * DAY_MS)) gone = last;
+    return day;
+  };
   const ways = [
-    [MONTH_DAY, ([, name, date, y]) => next(monthOf(name), +date, y)],
-    [DAY_MONTH, ([, date, name]) => next(monthOf(name), +date)],
-    [DAY_ABROAD, ([, date, name]) => next(ABROAD.get(name.toLowerCase()), +date)],
-    [/\b(1[0-2]|0?[1-9])\/(\d\d?)\b/, ([, m, date]) => next(+m, +date)],
+    [MONTH_DAY, ([, name, date, y]) => dated(monthOf(name), +date, y)],
+    [DAY_MONTH, ([, date, name]) => dated(monthOf(name), +date)],
+    [DAY_ABROAD, ([, date, name]) => dated(ABROAD.get(name.toLowerCase()), +date)],
+    [/\b(1[0-2]|0?[1-9])\/(\d\d?)\b/, ([, m, date]) => dated(+m, +date)],
     ...HOLIDAYS.map(([name, m, date]) => [name, () => next(m, date)]),
     [/\bon the (\d\d?)(?:st|nd|rd|th)\b/i, ([, date]) => [month + 1, month + 2].map((m) => real(year, m, +date)).find((day) => day >= today) ?? null],
     [/\b(?:today|tonight)\b/i, () => today],
@@ -1350,7 +1362,7 @@ function typedDay(request, now, timeZone) {
     const found = pattern.exec(text), day = found && read(found);
     if (!found || day === null) continue;
     const isLoose = /\b(?:week(?:end)? of|before|by|after|until|between|from|around|some|any|every|an?|or|but|except|not)\s+(?:on\s+)?(?:the\s+)?$/i.test(text.slice(0, found.index)) || /^,?\s+or\b/i.test(text.slice(found.index + found[0].length));
-    return { day, exact: !isLoose };
+    return { day, exact: !isLoose && gone === null, gone: isLoose ? null : gone };
   }
   return null;
 }
@@ -1373,8 +1385,8 @@ const SEASONS = { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 12 };
 const ROUGHLY = new RegExp(`\\b(?:in|this|next|early|mid|late|by|before|after|until|around|during|of|for|through)[\\s-]+(?:the\\s+)?(?:${MONTH_NAME}|(${Object.keys(SEASONS).join("|")}))\\b`, "i");
 function startDay(text, now, timeZone) {
   const today = isoDay(wallTime(now, timeZone)), named = typedDay(text, now, timeZone), [, name, season] = ROUGHLY.exec(text) ?? [];
-  if (named) return isoDay(named.day);
-  const by = /\bnext month\b/i.test(text) ? 1 : name || season ? (12 + (name ? monthOf(name) : SEASONS[season.toLowerCase()]) - today.slice(5, 7)) % 12 : -1;
+  if (named && named.gone === null) return isoDay(named.day);
+  const by = named ? -1 : /\bnext month\b/i.test(text) ? 1 : name || season ? (12 + (name ? monthOf(name) : SEASONS[season.toLowerCase()]) - today.slice(5, 7)) % 12 : -1;
   if (by < 0 || (season && (by + 2) % 12 < 3)) return isoDay(dayOf(today) + 6 * DAY_MS);   // no month named, or it's that season now
   return by ? shiftMonth(`${today.slice(0, 7)}-01`, by) : today;
 }
@@ -1556,6 +1568,7 @@ function unavailable(text) { available = false; $("go").disabled = true; note(te
 function show(name, stay = false) {
   const isSearching = name === "choose" || name === "research", field = $("field").classList;
   view = name;
+  $("ask-note").hidden = true;
   for (const el of document.querySelectorAll("[data-view]")) el.hidden = !el.dataset.view.split(" ").includes(name);
   field.toggle("full", isSearching || name === "error");
   field.toggle("searching", isSearching);
@@ -1883,7 +1896,7 @@ function makePlan(request, { change = null, others = [] } = {}) {
   const now = Date.now();
   request = request.trim();
   if (request.length < 3) { input.focus(); return; }
-  asked = { request, change, others, used: null };
+  asked = { request, change, others, used: null, gone: typedDay(request, now, userTz)?.gone ?? null };
   if (!change) {
     picker = namesDay(request, now, userTz) ? null : datePicker(userTz, startDay(request, now, userTz));
     if (ANY_DAY.test(request)) asked.used = [];
@@ -1897,7 +1910,7 @@ function showSearch() {
   if (isChoosing) {
     $("plan-updated").hidden = true;
     $("plan-title").textContent = request;
-    $("plan-lead").textContent = picker.says || "When would you like to go? Pick up to three days while Claude does the research.";
+    $("plan-lead").textContent = picker.says || `${asked.gone === null ? "When would you like to go? Pick up to three" : `${dayLabel(asked.gone)} has passed. Pick up to three other`} days while Claude does the research.`;
     fill($("plan-face"), pickerHeading(), picker.box);
   } else {
     const days = !change && picker?.picks.map((x) => dayLabel(dayOf(x))).join(", then ");   // empty if they're flexible
@@ -1937,6 +1950,14 @@ async function search() {
     };
     const raw = await sample.json(buildPrompt(request, userTz, now, canSearch, edit), { webSearch: canSearch || undefined, modelTier: "complex", signal, onText }).catch(rescue);
     if (signal.aborted) return;
+    const unclear = str(raw?.unclear);
+    if (unclear && change) return fail(unclear, false);
+    if (unclear) {
+      backToRequest();
+      $("ask-note").textContent = unclear;
+      $("ask-note").hidden = false;
+      return;
+    }
     const plan = cleanPlan(settleDates(raw, change?.date ? fullDay(change.date) : request, now, userTz), request);
     if (!plan) throw { code: "invalid_json" };
     checkReleaseDay(plan, now);
