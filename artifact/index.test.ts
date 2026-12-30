@@ -8,7 +8,7 @@ const logic = html.slice(
   html.indexOf("/* ---------- state ----------"),
 );
 const page = new Function(
-  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, rating, openingLocal, dayState, choices, withPicks, settleDates, carryPicks, pickNotes };`,
+  `${logic}; return { calendarEvent, calendarEvents, resolveEvent, cleanPlan, cleanEntry, checkReleaseDay, checkChange, sortAdded, buildPrompt, planToText, whenText, keyMoment, nextUp, howSoon, venueTime, monthDays, shiftMonth, typedMoment, namesDay, startDay, soFar, rescue, rating, openingLocal, dayState, dayFacts, choices, canChoose, asksDates, withPicks, settleDates, carryPicks, pickNotes };`,
 )();
 
 const LA = "America/Los_Angeles";
@@ -194,9 +194,9 @@ describe("how hard something is to get", () => {
     expect(rate(null)).toBeNull();
   });
 
-  it("goes by the evidence, not by a label, except in plans saved before evidence was asked for", () => {
+  it("goes by the evidence, not by a label", () => {
     expect(rate({ lasts: "weeks" }, { difficulty: "very_competitive" }).label).toBe("Moderate");
-    expect(rate(undefined, { difficulty: "competitive" })).toMatchObject({ level: 3, label: "Competitive" });
+    expect(rate(undefined, { difficulty: "competitive" })).toBeNull();
   });
 });
 
@@ -475,12 +475,31 @@ describe("choosing dates", () => {
     expect(chances({ ...plan, picks: ["2027-01-29T19:30"] })[0].link_url).toBe("https://example.com/friday");
   });
 
-  it("asks nothing when the day changes nothing", () => {
-    const free = { needs_booking: false, steps: [], recommendations: [{ pick: "West end" }] };
-    expect(undated({}, [], free).dates).toBeNull();
+  it("doesn't insist on a day when there's nothing to book, but can put one in the calendar", () => {
+    const free = { needs_booking: false, steps: [], recommendations: [{ pick: "West end" }], demand: null };
+    const asks = (plan: unknown) => [page.canChoose(plan, NOW.getTime()), page.asksDates(plan, NOW.getTime())];
+    const anyDay = undated({ opens: { rule: "open_now" } }, [], { ...free, main_event: dinner });
+    expect(asks(anyDay)).toEqual([true, false]);
+    expect(anyDay.main_event.start_local).toBe("2027-03-20T19:30"); // the day Claude suggests, until they pick one
+    expect(page.withPicks({ ...anyDay, picks: ["2027-01-29T19:30"] }, NOW.getTime()).main_event.start_local).toBe("2027-01-29T19:30");
+
+    expect(asks(undated({ fixed: shows, closed: [] }, [], free))).toEqual([true, true]); // it only happens on a few days
     const plan = page.withPicks(undated({ fixed: shows, closed: [] }, ["2027-01-30T14:00", "2027-01-29T19:30"], free), NOW.getTime());
     expect(page.keyMoment(plan, NOW.getTime())).toMatchObject({ kind: "time", at: new Date("2027-01-30T00:30:00Z") });
     expect(page.calendarEvents(plan, NY)).toHaveLength(2);
+  });
+
+  it("says once what's true of every day, and marks only the days that differ", () => {
+    const facts = (dates: Record<string, unknown> = {}, changes: Record<string, unknown> = {}) => page.dayFacts(undated(dates, [], changes), NOW.getTime(), NY);
+    const said = (...args: Parameters<typeof facts>) => { const { note, sayEach, kinds } = facts(...args); return [note.replace("\u00a0", " "), sayEach, [...kinds]]; };
+    expect(said()).toEqual(["", true, ["late", "opens"]]); // those within 15 days have probably gone, and later ones open one by one
+    expect(facts().best).toBe("2027-01-11"); // the first that can still be had: Jan 10 is a Sunday, when it's closed
+    expect([facts().isOff("2027-01-10"), facts().isOff("2027-01-11")]).toEqual([true, false]);
+    expect(said({ opens: { ...opens, rule: "open_now" } })).toEqual(["Booking is open for all of these", false, []]);
+    expect(said({ opens: { ...opens, rule: "once", on: "2027-01-10" } })).toEqual(["Booking opens Sun, Jan 10, 9:00 AM", false, []]);
+    expect(said({ opens: null })).toEqual(["Couldn't find when booking opens", false, []]);
+    expect(said({ opens: { rule: "open_now" }, fixed: shows }, { category: "tickets" })).toEqual(["Tickets are on sale for all of these", false, []]);
+    expect(said({}, { needs_booking: false })).toEqual(["No booking needed", false, []]);
   });
 
   it("doesn't ask for a day they already named", () => {
@@ -489,14 +508,30 @@ describe("choosing dates", () => {
     expect(page.settleDates(answer(), "Fri, Jan 29, 2027", NOW, NY).dates).toBeNull(); // or chose when changing the plan
     expect(page.settleDates(answer(), "Dinner in January", NOW, NY).dates).not.toBeNull();
     expect(page.settleDates(answer(), "Dinner the week of January 25", NOW, NY).dates).not.toBeNull();
-    expect(page.carryPicks(undated({ fixed: [shows[2]] }), undefined).picks).toEqual(["2027-01-29T19:30"]); // and there's only one to choose
+    const oneNight = undated({ fixed: [shows[2]] });
+    expect([page.canChoose(oneNight, NOW), page.carryPicks(oneNight, [], NOW), oneNight.picks]).toEqual([false, "", ["2027-01-29T19:30"]]); // and there's only one to choose
   });
 
   it("keeps the picks when a plan is reworked, and says which can't be kept", () => {
     const was = undated({}, ["2027-01-29", "2027-02-05"]);
-    const rework = (dates: Record<string, unknown>) => page.checkChange(page.carryPicks(undated(dates, [], { party_size: 4 }), was), { date: "", people: 4, note: "" }, was);
-    expect(rework({ time: "18:00" })).toMatchObject({ picks: ["2027-01-29T18:00", "2027-02-05T18:00"], date_note: "" });
-    expect(rework({ closed: ["2027-02-05"] })).toMatchObject({ picks: ["2027-01-29T19:30"], date_note: "Fri, Feb 5 can't be picked any more, so it's off your list." });
+    const rework = (dates: Record<string, unknown>) => { const plan = undated(dates), lost = page.carryPicks(plan, was.picks, NOW, was.dates); return [plan.picks, lost]; };
+    expect(rework({ time: "18:00" })).toEqual([["2027-01-29T18:00", "2027-02-05T18:00"], ""]);
+    expect(rework({ closed: ["2027-02-05"] })).toEqual([["2027-01-29T19:30"], "Fri, Feb 5 isn't available, so it's off your list."]);
+    expect(rework({ fixed: [show("2027-01-29T20:00"), show("2027-02-06T20:00")] })[1]).toBe("Fri, Jan 29 and Fri, Feb 5 aren't available, so they're off your list.");
+  });
+
+  it("works in the days picked while Claude was still searching, and says which can't be kept", () => {
+    const land = (picks: string[], dates: Record<string, unknown> = {}, changes: Record<string, unknown> = {}) => { const plan = undated(dates, [], changes), lost = page.carryPicks(plan, picks, NOW); return [plan.picks, lost]; };
+    expect(land(["2027-01-29", "2027-01-24", "2027-01-31"])).toEqual([["2027-01-29T19:30"], "Sun, Jan 24 and Sun, Jan 31 aren't available, so they're off your list."]);
+    expect(land(["2027-01-30"], { fixed: shows, closed: [] })).toEqual([["2027-01-30T19:30"], ""]); // two shows that day, so the one nearest the usual time
+    expect(land(["2027-03-20"], {}, { dates: null, main_event: dinner })).toEqual([[], ""]);
+    expect(land(["2027-01-29"], {}, { dates: null, main_event: dinner })).toEqual([[], "You picked Fri, Jan 29, but this plan is for Sat, Mar 20."]);
+    expect(land(["2027-01-29"], {}, { dates: null, main_event: null })).toEqual([[], "You picked Fri, Jan 29, but this plan has no set date."]);
+  });
+
+  it("gives a date the same page as the one before when it doesn't name its own", () => {
+    const fixed = [{ start_local: "2027-01-20T19:30", url: "https://example.com/a" }, { start_local: "2027-01-21T19:30" }, { start_local: "2027-01-22T19:30", url: null }, { start_local: "2027-01-23T19:30" }];
+    expect(undated({ fixed }).dates.fixed.map((f: { url: string | null }) => f.url)).toEqual(["https://example.com/a", "https://example.com/a", null, null]);
   });
 
   it("takes back reminders for dates that were dropped, and keeps the rest", () => {
@@ -527,6 +562,29 @@ describe("choosing dates", () => {
     expect(page.cleanPlan(JSON.parse(JSON.stringify(plan)), "x")).toEqual(plan);
     const later = new Date("2027-03-01T00:00:00Z").getTime();
     expect(page.keyMoment(page.withPicks(plan, later), later).kind).toBe("over");
+  });
+});
+
+describe("an answer that's still being written", () => {
+  const answer = { title: 'Dinner at "Lumen" {and}, Vine', bottom_line: "One, two \\ three.", dates: { fixed: [{ start_local: "2027-01-01T10:00" }], closed: ["Sunday"] }, main_event: null, sources: [{ title: "A, B" }] };
+  const text = JSON.stringify(answer), names = Object.keys(answer);
+
+  it("gives the fields that are finished, wherever it has got to", () => {
+    expect([page.soFar(""), page.soFar("Thinking..."), page.soFar('{"title":"Dinner, for')]).toEqual([null, null, null]);
+    for (let end = 1; end < text.length; end++) {
+      const read = page.soFar(text.slice(0, end)) ?? {}, done = Object.keys(read);
+      expect(done).toEqual(names.slice(0, done.length));
+      expect(answer).toMatchObject(read);
+    }
+    expect(page.soFar(text)).toEqual(answer);
+  });
+
+  it("is kept if it breaks off after all that matters, so the search isn't wasted", () => {
+    const failed = (code: string, partial?: string) => { try { return page.rescue({ code, text: partial }); } catch (err) { return (err as { code: string }).code; } };
+    expect(failed("invalid_json", `Here you go:\n\`\`\`json\n${text}\n\`\`\`\nEnjoy, and have fun!`)).toEqual(answer);
+    expect(failed("upstream_error", text.slice(0, -6))).toEqual({ ...answer, sources: undefined });
+    expect(failed("upstream_error", text.slice(0, text.indexOf("null")))).toBe("upstream_error");
+    expect([failed("invalid_json"), failed("refused", text)]).toEqual(["invalid_json", "refused"]);
   });
 });
 
@@ -586,6 +644,19 @@ describe("the dial and the calendar", () => {
 
   it("stays put when no day or time is named", () => {
     for (const text of ["", "Hike Half Dome this summer", "Tromsø in February for 4", "March 2027", "Feb 31", "a market for 12"]) expect(typed(text)).toBeNull();
+  });
+
+  it("knows whether a request leaves a day to ask about", () => {
+    const named = (text: string) => page.namesDay(text, NOW, NY);
+    for (const text of ["Dinner on March 20", "Sunrise hike this Saturday", "Brunch on Valentine’s Day", "Thanksgiving dinner in Boston", "Renew my passport", "A haircut as soon as possible"]) expect([text, named(text)]).toEqual([text, true]);
+    for (const text of ["Dinner at Lumen & Vine", "Hike Half Dome this summer", "Tromsø in February", "Some Friday in May", "Dinner around March 20", "Friday or Saturday", "The week of March 1"]) expect([text, named(text)]).toEqual([text, false]);
+  });
+
+  it("opens the calendar at the day, month or season they named, or a week from now", () => {
+    const start = (text: string, now = NOW) => page.startDay(text, now, NY);
+    expect([start("Dinner at Lumen & Vine"), start("Dinner around March 20"), start("Tromsø in February"), start("Hike Half Dome this summer"), start("A show next month")])
+      .toEqual(["2027-01-01", "2027-03-20", "2027-02-01", "2027-06-01", "2027-01-01"]);
+    expect([start("Skiing this winter"), start("Skiing this winter", new Date("2027-01-20T17:00:00Z")), start("Skating in December")]).toEqual(["2027-01-01", "2027-01-26", "2026-12-26"]); // it's winter already
   });
 
   it("lays out a month from the right weekday", () => {
@@ -656,6 +727,13 @@ describe("the prompt", () => {
     expect(prompt).toContain("plan only the first and put the rest in others");
     expect(prompt).toContain("There is no day yet, so don't name one in title, bottom_line or the steps.");
     for (const rule of ["days_ahead", "months_ahead", "monthly", "weekly", "once", "open_now", "unknown"]) expect(prompt).toContain(`  - "${rule}": `);
+  });
+
+  it("asks first for what the calendar needs, so it can be filled in while the rest is written", () => {
+    const shape = page.buildPrompt("REQUEST", NY, NOW, true).split("\nPlan = {")[1], at = (field: string) => shape.indexOf(`\n  "${field}": `);
+    const early = ["title", "bottom_line", "needs_booking", "category", "demand", "others", "dates", "key_step", "steps", "main_event", "sources"].map(at);
+    expect(early[0]).toBeGreaterThan(-1);
+    expect(early).toEqual([...early].sort((a, b) => a - b));
   });
 
   it("never uses one of the page's own example requests as its sample", () => {
