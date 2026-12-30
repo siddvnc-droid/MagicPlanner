@@ -379,6 +379,17 @@ describe("choosing dates", () => {
     expect(steps(ends, "2027-02-02T15:00:00Z")[0]).toEqual(["Look for another way in", "now", "Applications closed Sun, Jan 31."]);
   });
 
+  it("says when an opening date is only a guess from last year", () => {
+    const plan = (picks: string[], more: Record<string, unknown> = {}) => undated({ from: "2027-08-29", until: "2027-09-12", closed: [], opens: { rule: "once", ahead: null, on: "2027-05-27", blocks: [], time: "12:00", timezone: NY, expected: true } }, picks, more);
+    for (const made of [plan(["2027-08-31"]), plan([], { flexible: true })].map((p) => page.withPicks(p, NOW.getTime())).map((p) => p.steps[p.key_step - 1])) {
+      expect(made.advice).toContain("That date is a guess from last year, so check the real one first.");
+      expect([made.timing, made.reminder.start_local, made.reminder.exact_time]).toEqual(["scheduled", "2027-05-27T12:00", false]);
+    }
+    expect(page.dayFacts(plan([]), NOW.getTime(), NY).note).toMatch(/around Thu, May 27$/);
+    expect(page.dayState(plan([]), "2027-08-31T11:00", Date.parse("2027-05-28T12:00:00Z")).state).toBe("unknown");
+    expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("set expected to true");
+  });
+
   it("opens Resy on the day and for the people it's for, not whatever day the link had", () => {
     const old = "https://resy.com/cities/charleston-sc/venues/husk?date=2026-12-02&seats=2", resy = (query: string) => `https://resy.com/cities/charleston-sc/venues/husk${query}`;
     expect(page.bookingLink(old, "2027-01-16T19:00", 4)).toBe(resy("?date=2027-01-16&seats=4"));
