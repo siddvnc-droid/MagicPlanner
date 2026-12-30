@@ -674,6 +674,7 @@ Plan = {
     "when_label": string,          // "Today", "June 5, 9:00 AM PT", "Night before"
     "link_url": string | null,     // the most direct page for this step: the venue's page on the booking platform, not the platform's home page. If you didn't see that page, the official site's own; the key step has a link whenever there's anything to do online
     "link_label": string | null,   // button text: "Open Lumen & Vine on Tock"
+    "countdown": { "days": number, "time": "HH:mm" | null } | null, // only if dates is set, for a step other than the key step whose date depends on the day they pick: how many days before it, and the hour if one matters. 60 and "06:00" for a resort's restaurants that open 60 days ahead; 45 and null for a balance due 45 days before
     "reminder": Event | null       // required when timing is "scheduled", except for the booking itself when dates is set
   }],
   "main_event": Event | null,      // the activity itself, when a date is known or recommended; null if it needs booking and dates is set
@@ -815,7 +816,7 @@ Otherwise set dates. While you work, the page shows them a calendar, or a list i
 - closed, from and until keep them from picking a day that can't work, so note the closing days and the season. If tickets are on sale only up to some date, until is the last one the official seller has. The last date a reseller lists, or that you happened to see, isn't the last there is, so then leave until null and don't call it the end in bottom_line.
 - free_cancel and cancel_hours matter because their second choice may open before their first, and they could hold it as a safety net. Note the cancellation rule if a page gives it, including any fee or deposit.
 - There is no day yet, so don't name one in title, bottom_line or the steps. bottom_line gives the rule: "Tables open 21 days ahead at 9:00 AM PT and last about an hour." It stays on the page once they've picked, or said that any day would do, so leave out which day to pick.
-- The key step is the booking. Its title says what to book and where, without a day, because the page adds that: "Book Lumen & Vine on Tock". Give it the direct link and no reminder. Another step has a reminder only if its date is the same whichever day they pick.
+- The key step is the booking. Its title says what to book and where, without a day, because the page adds that: "Book Lumen & Vine on Tock". Give it the direct link and no reminder. Another step has a reminder only if its date is the same whichever day they pick. If it's counted back from that day, give it a countdown instead, and the page works out the date and the reminder once they've picked.
 - If nothing needs booking, opens.rule is "open_now" and time is the best time to be there, so the day they pick can go in their calendar.
 
 Leave dates null only when there's no day to choose, such as for renewing a passport, or an appointment where they want the first one free.
@@ -902,7 +903,7 @@ function cleanOpens(o, venueZone) {
   const blocks = rule !== "blocks" ? [] : list(o.blocks).map((b) => ({ from: cleanDay(b?.from), until: cleanDay(b?.until), opens: cleanDay(b?.opens), closes: cleanDay(b?.closes) })).filter((b) => b.from && b.opens && b.from <= b.until).slice(0, 24)
     .map((b) => (b.closes < b.opens ? { ...b, closes: null } : b));   // one that closes before it opens can't be right
   const usable = (!counted || ahead !== null) && (on || !["monthly", "weekly", "once"].includes(rule)) && (blocks.length || rule !== "blocks");
-  return { rule: usable ? rule : "unknown", ahead, on, blocks, time: cleanTime(o?.time), timezone: isValidTimeZone(timezone) ? timezone : venueZone, expected: o?.expected === true };
+  return { rule: usable ? rule : "unknown", ahead, on, blocks, time: cleanTime(o?.time), guess: cleanTime(o?.guess) ?? "09:00", timezone: isValidTimeZone(timezone) ? timezone : venueZone, expected: o?.expected === true };
 }
 
 /* What there is to choose from when no day was named. */
@@ -953,7 +954,7 @@ function cleanPlan(raw, request) {
   const steps = list(p.steps).filter((s) => s && typeof s === "object" && str(s.title)).slice(0, 10).map((s) => ({
     title: str(s.title), detail: str(s.detail), timing: pick(s.timing, Object.keys(TIMING), "anytime"),
     when_label: str(s.when_label), link_url: linked(s.link_url), link_label: str(s.link_label) || null,
-    reminder: dated(cleanEvent(s.reminder)),
+    reminder: dated(cleanEvent(s.reminder)), countdown: dates && s.countdown?.days > 0 ? { days: num(s.countdown.days, 1), time: cleanTime(s.countdown.time) } : null,
   }));
   const recommendations = list(p.recommendations).map((x) => ({ pick: str(x?.pick), why: str(x?.why), location: str(x?.location), url: safeUrl(x?.url) })).filter((x) => x.pick).slice(0, 6);
   /* If Claude leaves this out, having recommendations means there's nothing to book. */
@@ -1064,7 +1065,7 @@ const runOf = (block, day, last) => (!block ? "" : block.from.endsWith("-01") &&
   : `${dayLabel(dayOf(day))} to ${dayLabel(dayOf(block.until < last ? block.until : last))}`);
 
 /* When booking for a day opens, on the clock where that's announced, or "" if it isn't known. */
-function openingLocal({ rule, ahead, on, time, blocks }, start) {
+function openingLocal({ rule, ahead, on, time, guess, blocks }, start) {
   const day = start.slice(0, 10), monday = dayOf(day) - ((new Date(dayOf(day)).getUTCDay() + 6) % 7) * DAY_MS;
   const date = {
     days_ahead: () => isoDay(dayOf(day) - ahead * DAY_MS),
@@ -1074,7 +1075,7 @@ function openingLocal({ rule, ahead, on, time, blocks }, start) {
     blocks: () => blockOf({ blocks }, start)?.opens,
     once: () => on,
   }[rule]?.();
-  return date ? `${date}T${time ?? "09:00"}` : "";
+  return date ? `${date}T${time ?? guess}` : "";
 }
 
 /*
@@ -1231,6 +1232,15 @@ function anyDay(plan, now) {
   return { ...plan, steps: [...plan.steps.slice(0, at), ...steps, ...plan.steps.slice(at + 1)], key_step: at + 1, main_event: null };
 }
 
+/* A step counted back from the day they go, such as a balance due 30 days before, gets its date once there's a day. */
+function countBack(s, { dates: { opens: { timezone, guess } }, picks }, day, now) {
+  if (!s.countdown || s.reminder) return s;
+  const { days, time } = s.countdown, start_local = `${isoDay(dayOf(day) - days * DAY_MS)}T${time ?? guess}`;
+  if (zonedTimeToUtc(start_local, timezone) <= now) return { ...s, timing: "now", when_label: "Now" };
+  const detail = [s.detail, picks.length > 1 && `This is for ${dayLabel(dayOf(day))}.`].filter(Boolean).join(" ");
+  return { ...s, detail, timing: "scheduled", reminder: { title: s.title, start_local, timezone, duration_minutes: 15, location: null, url: s.link_url, description: detail, exact_time: Boolean(time) } };
+}
+
 /*
  * A plan with the picked days worked into it. Every moment booking opens gets its own step, so three
  * days are three chances. It leads with the soonest that hasn't probably gone already.
@@ -1246,7 +1256,8 @@ function withPicks(plan, now) {
   const bookings = groups.map((g, i) => bookingStep(plan, key, events[g.ranks[0]].url, groups, i));
   /* How and where to book is the same for each, so it's said once. The reminders all have it. */
   bookings.forEach((s, i) => { if (i !== lead && s.reminder) Object.assign(s, { detail: "", link_url: null }); });
-  return { ...plan, steps: [...plan.steps.slice(0, at), ...bookings, ...plan.steps.slice(at + 1)], key_step: at + lead + 1, main_event: events[groups[lead].ranks[0]], days };
+  const main_event = events[groups[lead].ranks[0]], others = (from, to) => plan.steps.slice(from, to).map((s) => countBack(s, plan, main_event.start_local, now));
+  return { ...plan, steps: [...others(0, at), ...bookings, ...others(at + 1)], key_step: at + lead + 1, main_event, days };
 }
 
 /*
@@ -1403,7 +1414,15 @@ function startDay(text, now, timeZone) {
 function settleDates(raw, request, now, timeZone) {
   const named = typedDay(request, now, timeZone), planned = cleanDay(raw?.main_event?.start_local);
   if (raw?.dates && named?.exact && isoDay(named.day) === planned) raw.dates = null;
+  if (raw?.dates?.opens) raw.dates.opens.guess = awakeTime(cleanZone(raw.dates.opens.timezone), timeZone, now);
   return raw;
+}
+
+/* When to look if the opening time isn't known: 9:00 AM there or, if that's in the night here, when it's 9:00 AM here. */
+function awakeTime(there, here, now) {
+  if (!isValidTimeZone(there)) return null;
+  const at = zonedTimeToUtc(`${isoDay(wallTime(now, there))}T09:00`, there), hour = new Date(wallTime(at, here)).getUTCHours();
+  return hour >= 8 && hour < 22 ? "09:00" : new Date(wallTime(at.getTime() + ((33 - hour) % 24) * 3600000, there)).toISOString().slice(11, 16);
 }
 
 /*
@@ -1981,7 +2000,7 @@ async function search() {
       meta.changes = [...base.meta.changes, changeParts(change).join(", ")];
       Object.assign(meta, sortAdded(base, plan, userTz, now.getTime()));
     } else input.value = "";   // it's kept with the plan now
-    before = base;
+    before = base && (loadRecent().find(({ id }) => id === base.id) ?? base);   // as it was saved, without days they'd only tapped
     const entry = { id: base?.id ?? String(meta.generatedAt), plan, meta };
     savePlan(stays ? { ...entry, plan: { ...plan, picks: [] } } : entry);
     openPlan(entry, stays);

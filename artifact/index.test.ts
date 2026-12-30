@@ -390,6 +390,29 @@ describe("choosing dates", () => {
     expect(page.buildPrompt("REQUEST", NY, NOW, true)).toContain("entering it is the key step, however long the odds");
   });
 
+  it("works out the date of a step that's counted back from the day they pick", () => {
+    const book = { title: "Book a room", timing: "now", when_label: "Today" }, eat = { title: "Reserve restaurants", detail: "They open early.", timing: "anytime", when_label: "60 days before", link_url: "https://example.com/eat", countdown: { days: 60, time: "06:00" } };
+    const pay = { title: "Pay the balance", timing: "anytime", when_label: "30 days before", countdown: { days: 30, time: null } };
+    const plan = (picks: string[], steps: unknown[] = [book, eat, pay]) => page.withPicks(undated({ opens: { rule: "open_now", timezone: NY } }, picks, { steps, key_step: 1 }), NOW.getTime());
+    const dated = plan(["2027-03-10"]).steps.map((s: Step & { when_label: string }) => [s.timing, s.reminder?.start_local ?? s.when_label]);
+    expect(dated).toEqual([["now", "Now"], ["scheduled", "2027-01-09T06:00"], ["scheduled", "2027-02-08T09:00"]]);
+    expect(plan(["2027-03-10"]).steps[1].reminder).toMatchObject({ title: "Reserve restaurants", timezone: NY, exact_time: true, url: "https://example.com/eat", description: "They open early." });
+    expect(plan(["2027-03-10", "2027-03-12"]).steps[1].detail).toBe("They open early. This is for Wed, Mar 10.");
+    expect(plan(["2027-01-20"]).steps.map((s: Step & { when_label: string }) => s.when_label)).toEqual(["Now", "Now", "Now"]);   // too late to wait for either
+    expect(plan([]).steps[1]).toMatchObject({ when_label: "60 days before", reminder: null });
+    expect(plan(["2027-03-10"], [book, { ...eat, countdown: { days: "soon" } }]).steps[1].reminder).toBeNull();
+  });
+
+  it("doesn't guess an opening time that's in the middle of the night where they are", () => {
+    const guess = (there: string, here: string, time: string | null = null) => {
+      const raw = page.settleDates({ dates: { ...choice, timezone: there, opens: { rule: "months_ahead", ahead: 2, time, timezone: there } } }, "Visit in spring", NOW, here);
+      return page.openingLocal(page.cleanPlan({ ...rawPlan(), ...raw }, "x").dates.opens, "2027-05-11").slice(11);
+    };
+    expect([guess("Europe/Madrid", NY), guess("Europe/Paris", LA), guess("Asia/Dubai", NY)]).toEqual(["15:00", "18:00", "18:00"]);   // 9:00 AM for them
+    expect([guess(LA, NY), guess(NY, LA), guess("Asia/Tokyo", NY), guess(NY, NY)]).toEqual(["09:00", "12:00", "09:00", "09:00"]);
+    expect(guess("Europe/Madrid", NY, "08:00")).toBe("08:00");   // a published time stays
+  });
+
   it("leaves guessed start times out of the days unless two are on the same day", () => {
     const night = (start_local: string, time_confirmed = false) => ({ start_local, time_confirmed }), label = (...fixed: unknown[]) => {
       const plan = page.withPicks(undated({ fixed }, ["2027-04-06T08:00"]), NOW.getTime());
